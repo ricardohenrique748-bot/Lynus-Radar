@@ -1,0 +1,252 @@
+import { useState, type FormEvent } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router'
+import { z } from 'zod'
+import { AuthLayout } from '@/components/layout/AuthLayout'
+import { Alert, Button, Field, Input } from '@/components/ui'
+import { toUserMessage } from '@/lib/errors'
+import { useAuth } from '@/providers/AuthProvider'
+import { safeNext } from '@/routes/guards'
+
+const emailSchema = z.email('Informe um e-mail válido')
+const passwordSchema = z
+  .string()
+  .min(8, 'Mínimo de 8 caracteres')
+  .max(72, 'Máximo de 72 caracteres')
+  .regex(/[A-Za-z]/, 'Inclua ao menos uma letra')
+  .regex(/\d/, 'Inclua ao menos um número')
+
+type Errors = Partial<Record<string, string>>
+
+function fieldErrors(error: z.ZodError): Errors {
+  const out: Errors = {}
+  for (const issue of error.issues) {
+    const key = String(issue.path[0] ?? 'form')
+    out[key] ??= issue.message
+  }
+  return out
+}
+
+/* ------------------------------------------------------------------ Entrar */
+export function LoginPage() {
+  const { signIn } = useAuth()
+  const [params] = useSearchParams()
+  const navigate = useNavigate()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [errors, setErrors] = useState<Errors>({})
+  const [formError, setFormError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const next = safeNext(params.get('next'))
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    const parsed = z.object({ email: emailSchema, password: z.string().min(1, 'Informe a senha') }).safeParse({ email, password })
+    if (!parsed.success) return setErrors(fieldErrors(parsed.error))
+    setErrors({})
+    setFormError(null)
+    setBusy(true)
+    try {
+      await signIn(parsed.data.email, parsed.data.password)
+      navigate(next, { replace: true })
+    } catch (err) {
+      setFormError(toUserMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const signupLink = `/cadastro${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`
+  return (
+    <AuthLayout title="Entrar" subtitle="Acesse o painel da sua organização.">
+      <form onSubmit={onSubmit} className="space-y-4" noValidate>
+        {formError && <Alert>{formError}</Alert>}
+        <Field label="E-mail" error={errors.email}>
+          {(id, d) => (
+            <Input id={id} aria-describedby={d} aria-invalid={!!errors.email} type="email" autoComplete="email"
+              value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
+          )}
+        </Field>
+        <Field label="Senha" error={errors.password}>
+          {(id, d) => (
+            <Input id={id} aria-describedby={d} aria-invalid={!!errors.password} type="password" autoComplete="current-password"
+              value={password} onChange={(e) => setPassword(e.target.value)} />
+          )}
+        </Field>
+        <div className="flex justify-end">
+          <Link to="/esqueci-senha" className="text-xs text-ink-2 hover:text-brand-strong">Esqueci minha senha</Link>
+        </div>
+        <Button type="submit" size="lg" className="w-full" loading={busy}>Entrar</Button>
+        <p className="text-center text-sm text-ink-3">
+          Não tem conta? <Link to={signupLink} className="text-brand-strong hover:underline">Criar conta</Link>
+        </p>
+      </form>
+    </AuthLayout>
+  )
+}
+
+/* ------------------------------------------------------------------ Cadastro */
+export function SignupPage() {
+  const { signUp } = useAuth()
+  const [params] = useSearchParams()
+  const navigate = useNavigate()
+  const next = safeNext(params.get('next'))
+  const [form, setForm] = useState({ fullName: '', email: '', password: '' })
+  const [errors, setErrors] = useState<Errors>({})
+  const [formError, setFormError] = useState<string | null>(null)
+  const [sentTo, setSentTo] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    const parsed = z
+      .object({
+        fullName: z.string().trim().min(2, 'Informe seu nome').max(120),
+        email: emailSchema,
+        password: passwordSchema,
+      })
+      .safeParse(form)
+    if (!parsed.success) return setErrors(fieldErrors(parsed.error))
+    setErrors({})
+    setFormError(null)
+    setBusy(true)
+    try {
+      const { needsConfirmation } = await signUp(parsed.data.email, parsed.data.password, parsed.data.fullName, next)
+      if (needsConfirmation) setSentTo(parsed.data.email)
+      else navigate(next, { replace: true })
+    } catch (err) {
+      setFormError(toUserMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (sentTo) {
+    return (
+      <AuthLayout title="Confirme seu e-mail">
+        <Alert tone="success">
+          Enviamos um link de confirmação para <strong>{sentTo}</strong>. Abra o e-mail para ativar sua conta.
+        </Alert>
+        <p className="mt-6 text-sm text-ink-3">
+          Já confirmou? <Link to={`/entrar?next=${encodeURIComponent(next)}`} className="text-brand-strong hover:underline">Entrar</Link>
+        </p>
+      </AuthLayout>
+    )
+  }
+
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value })
+  return (
+    <AuthLayout title="Criar conta" subtitle="Comece a prospectar com dados confiáveis.">
+      <form onSubmit={onSubmit} className="space-y-4" noValidate>
+        {formError && <Alert>{formError}</Alert>}
+        <Field label="Nome completo" error={errors.fullName}>
+          {(id, d) => <Input id={id} aria-describedby={d} aria-invalid={!!errors.fullName} autoComplete="name" value={form.fullName} onChange={set('fullName')} autoFocus />}
+        </Field>
+        <Field label="E-mail" error={errors.email}>
+          {(id, d) => <Input id={id} aria-describedby={d} aria-invalid={!!errors.email} type="email" autoComplete="email" value={form.email} onChange={set('email')} />}
+        </Field>
+        <Field label="Senha" error={errors.password} hint="Mínimo de 8 caracteres, com letras e números.">
+          {(id, d) => <Input id={id} aria-describedby={d} aria-invalid={!!errors.password} type="password" autoComplete="new-password" value={form.password} onChange={set('password')} />}
+        </Field>
+        <Button type="submit" size="lg" className="w-full" loading={busy}>Criar conta</Button>
+        <p className="text-center text-sm text-ink-3">
+          Já tem conta? <Link to={`/entrar${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`} className="text-brand-strong hover:underline">Entrar</Link>
+        </p>
+      </form>
+    </AuthLayout>
+  )
+}
+
+/* ------------------------------------------------------------------ Esqueci a senha */
+export function ForgotPasswordPage() {
+  const { sendPasswordReset } = useAuth()
+  const [email, setEmail] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [sent, setSent] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    const parsed = emailSchema.safeParse(email)
+    if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? 'E-mail inválido')
+    setError(null)
+    setBusy(true)
+    try {
+      await sendPasswordReset(parsed.data)
+      setSent(true)
+    } catch (err) {
+      setError(toUserMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <AuthLayout title="Redefinir senha" subtitle="Enviaremos um link para criar uma nova senha.">
+      {sent ? (
+        <Alert tone="success">Se existir uma conta com este e-mail, você receberá o link em instantes.</Alert>
+      ) : (
+        <form onSubmit={onSubmit} className="space-y-4" noValidate>
+          {error && <Alert>{error}</Alert>}
+          <Field label="E-mail">
+            {(id) => <Input id={id} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />}
+          </Field>
+          <Button type="submit" size="lg" className="w-full" loading={busy}>Enviar link</Button>
+        </form>
+      )}
+      <p className="mt-6 text-center text-sm text-ink-3">
+        <Link to="/entrar" className="text-brand-strong hover:underline">Voltar para o login</Link>
+      </p>
+    </AuthLayout>
+  )
+}
+
+/* ------------------------------------------------------------------ Nova senha (link do e-mail) */
+export function ResetPasswordPage() {
+  const { updatePassword, user, loading } = useAuth()
+  const navigate = useNavigate()
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    const parsed = passwordSchema.safeParse(password)
+    if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? 'Senha inválida')
+    if (password !== confirm) return setError('As senhas não conferem')
+    setError(null)
+    setBusy(true)
+    try {
+      await updatePassword(parsed.data)
+      navigate('/', { replace: true })
+    } catch (err) {
+      setError(toUserMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!loading && !user) {
+    return (
+      <AuthLayout title="Link inválido">
+        <Alert>O link de redefinição expirou ou já foi usado. Solicite um novo.</Alert>
+        <p className="mt-6 text-sm"><Link to="/esqueci-senha" className="text-brand-strong hover:underline">Solicitar novo link</Link></p>
+      </AuthLayout>
+    )
+  }
+
+  return (
+    <AuthLayout title="Crie uma nova senha">
+      <form onSubmit={onSubmit} className="space-y-4" noValidate>
+        {error && <Alert>{error}</Alert>}
+        <Field label="Nova senha" hint="Mínimo de 8 caracteres, com letras e números.">
+          {(id, d) => <Input id={id} aria-describedby={d} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />}
+        </Field>
+        <Field label="Confirmar senha">
+          {(id) => <Input id={id} type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}
+        </Field>
+        <Button type="submit" size="lg" className="w-full" loading={busy}>Salvar nova senha</Button>
+      </form>
+    </AuthLayout>
+  )
+}

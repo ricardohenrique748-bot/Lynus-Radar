@@ -1,0 +1,16 @@
+{
+  "name": "lynus-platform",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @lynus/admin",
+    "build": "npm run build -w @lynus/admin",
+    "typecheck": "npm run typecheck -w @lynus/admin",
+    "test": "npm run test -w @lynus/admin",
+    "test:db": "bash supabase/tests/run.sh",
+    "test:e2e": "node supabase/tests/e2e-api.mjs"
+  }
+}
