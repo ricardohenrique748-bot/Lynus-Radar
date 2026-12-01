@@ -155,7 +155,16 @@ export function useRunSearch(orgId: string) {
 }
 
 /* ------------------------------------------------------------------ empresas */
-export type CompanyProgressFilter = '' | 'open' | 'done'
+export type CompanyProgressFilter =
+  | ''
+  | 'open'
+  | 'done'
+  | 'stage:message_sent'
+  | 'stage:replied'
+  | 'stage:interested'
+  | 'stage:proposal_sent'
+  | 'stage:negotiation'
+  | 'stage:lost'
 
 export interface CompanyFilters {
   q: string
@@ -173,7 +182,9 @@ export function useCompanies(orgId: string, f: CompanyFilters) {
     placeholderData: keepPreviousData,
     queryFn: async () => {
       const sb = getSupabase()
-      let wonIds: string[] | null = null
+      let filterIds: string[] | null = null
+      let excludeIds: string[] | null = null
+
       if (f.progress === 'done' || f.progress === 'open') {
         const { data: wonRows, error: wonErr } = await sb
           .from('leads')
@@ -181,16 +192,30 @@ export function useCompanies(orgId: string, f: CompanyFilters) {
           .eq('organization_id', orgId)
           .eq('stage', 'won')
         if (wonErr) throw wonErr
-        wonIds = (wonRows ?? []).map((r) => r.company_id)
-        if (f.progress === 'done' && wonIds.length === 0) {
-          return { rows: [], total: 0 }
+        const wonIds = (wonRows ?? []).map((r) => r.company_id)
+        if (f.progress === 'done') {
+          if (wonIds.length === 0) return { rows: [], total: 0 }
+          filterIds = wonIds
+        } else {
+          excludeIds = wonIds
         }
+      } else if (f.progress.startsWith('stage:')) {
+        const stage = f.progress.slice('stage:'.length) as 'message_sent' | 'replied' | 'interested' | 'proposal_sent' | 'negotiation' | 'lost'
+        const { data: stageRows, error: stageErr } = await sb
+          .from('leads')
+          .select('company_id')
+          .eq('organization_id', orgId)
+          .eq('stage', stage)
+        if (stageErr) throw stageErr
+        const ids = (stageRows ?? []).map((r) => r.company_id)
+        if (ids.length === 0) return { rows: [], total: 0 }
+        filterIds = ids
       }
 
       let query = sb
         .from('companies')
         .select(
-          'id, name, city, state, neighborhood, phone, website_url, instagram_url, website_status, google_rating, google_reviews_count, opportunity_score, google_maps_url, business_status, created_at, niche:niches(name), lead:leads(id, stage, won_at)',
+          'id, name, city, state, neighborhood, phone, website_url, instagram_url, website_status, google_rating, google_reviews_count, opportunity_score, google_maps_url, business_status, created_at, niche:niches(name), lead:leads(id, stage, won_at, next_contact_at, stage_changed_at, activities:lead_activities(id, type, body, created_at))',
           { count: 'exact' },
         )
         .eq('organization_id', orgId)
@@ -199,8 +224,8 @@ export function useCompanies(orgId: string, f: CompanyFilters) {
       if (f.status) query = query.eq('website_status', f.status)
       if (f.nicheId) query = query.eq('niche_id', f.nicheId)
       if (f.searchId) query = query.eq('radar_search_id', f.searchId)
-      if (f.progress === 'done' && wonIds) query = query.in('id', wonIds)
-      if (f.progress === 'open' && wonIds && wonIds.length > 0) query = query.not('id', 'in', `(${wonIds.join(',')})`)
+      if (filterIds) query = query.in('id', filterIds)
+      if (excludeIds && excludeIds.length > 0) query = query.not('id', 'in', `(${excludeIds.join(',')})`)
       const from = f.page * COMPANIES_PAGE_SIZE
       const { data, error, count } = await query
         .order('opportunity_score', { ascending: false, nullsFirst: false })
@@ -224,7 +249,7 @@ export function useCompany(orgId: string, id: string) {
       const [company, sources] = await Promise.all([
         sb
           .from('companies')
-          .select('*, niche:niches(name), search:radar_searches(id, params, created_at), lead:leads(id, stage, won_at)')
+          .select('*, niche:niches(name), search:radar_searches(id, params, created_at), lead:leads(id, stage, won_at, next_contact_at, lost_reason, stage_changed_at)')
           .eq('organization_id', orgId)
           .eq('id', id)
           .maybeSingle(),

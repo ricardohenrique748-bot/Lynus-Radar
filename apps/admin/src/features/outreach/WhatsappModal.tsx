@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Alert, Badge, Button } from '@/components/ui'
 import { isLocalPreviewUrl, publicPreviewUrl } from '@/lib/env'
 import { toUserMessage } from '@/lib/errors'
+import { useAuth } from '@/providers/AuthProvider'
 import { useCurrentOrg, useOrg } from '@/providers/OrgProvider'
 import {
   buildWaMeUrl,
@@ -13,6 +14,7 @@ import {
   useCompanyWhatsappHistory,
   useRecordWhatsappSend,
   WHATSAPP_TEMPLATES,
+  type WhatsappSender,
   type WhatsappTarget,
   type WhatsappTemplateId,
 } from './whatsapp'
@@ -24,16 +26,26 @@ interface WhatsappModalProps {
 }
 
 export function WhatsappModal({ target, onClose, onDownloadHtml }: WhatsappModalProps) {
-  const { organization } = useCurrentOrg()
+  const { user } = useAuth()
+  const { organization, role } = useCurrentOrg()
   const { can } = useOrg()
   const canWrite = can('write')
+
+  const sender = useMemo<WhatsappSender>(
+    () => ({
+      name: typeof user?.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : null,
+      companyName: organization.name,
+      isOwner: role === 'owner',
+    }),
+    [user?.user_metadata?.full_name, organization.name, role],
+  )
 
   const initialPhone = formatBrPhone(target.whatsapp || target.phone || '')
   const initialPreview = target.siteSlug ? publicPreviewUrl(target.siteSlug) : ''
   const [phoneInput, setPhoneInput] = useState(initialPhone)
   const [previewUrl, setPreviewUrl] = useState(initialPreview)
   const [template, setTemplate] = useState<WhatsappTemplateId>('preview')
-  const [body, setBody] = useState(() => buildWhatsappMessage(target, 'preview', initialPreview))
+  const [body, setBody] = useState(() => buildWhatsappMessage(target, 'preview', initialPreview, sender))
   const [dirtyBody, setDirtyBody] = useState(false)
   const [saveOnCompany, setSaveOnCompany] = useState(!target.whatsapp)
   const [copied, setCopied] = useState(false)
@@ -58,14 +70,14 @@ export function WhatsappModal({ target, onClose, onDownloadHtml }: WhatsappModal
   // Atualiza mensagem automaticamente quando o usuário muda o link de prévia e ainda não editou manualmente
   useEffect(() => {
     if (!dirtyBody) {
-      setBody(buildWhatsappMessage(target, template, previewUrl))
+      setBody(buildWhatsappMessage(target, template, previewUrl, sender))
     }
-  }, [previewUrl, template, target, dirtyBody])
+  }, [previewUrl, template, target, sender, dirtyBody])
 
   function selectTemplate(id: WhatsappTemplateId) {
     setTemplate(id)
     setDirtyBody(false)
-    setBody(buildWhatsappMessage(target, id, previewUrl))
+    setBody(buildWhatsappMessage(target, id, previewUrl, sender))
   }
 
   async function copyMessage() {

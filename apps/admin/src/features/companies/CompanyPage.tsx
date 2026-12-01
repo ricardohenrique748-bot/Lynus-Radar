@@ -11,6 +11,8 @@ import { RadarError, useCompany, useRecheckWebsite, useSetCompaniesCompleted, WE
 import { scoreBreakdown } from '../radar/score'
 import { SITE_STATUS, useCompanySites, useGenerateSites } from '../sites/api'
 import { ScorePill } from './CompaniesPage'
+import { LEAD_STAGES, type LeadStage } from './prospecting'
+import { ProspectingCard } from './ProspectingPanel'
 
 const SOURCE_LABELS: Record<string, string> = {
   google_places: 'Google Maps',
@@ -55,7 +57,10 @@ export function CompanyPage() {
 
   const c = data.company
   const st = WEBSITE_STATUS[c.website_status]
-  const isDone = c.lead?.[0]?.stage === 'won'
+  const lead = c.lead?.[0] ?? null
+  const leadStage: LeadStage = lead?.stage ?? 'found'
+  const stageMeta = LEAD_STAGES[leadStage]
+  const isDone = leadStage === 'won'
   const score = scoreBreakdown({ ...c, google_rating: c.google_rating === null ? null : Number(c.google_rating) })
   const address = [
     [c.street, c.number].filter(Boolean).join(', '),
@@ -76,7 +81,7 @@ export function CompanyPage() {
           <h1 className="font-display text-2xl font-semibold text-ink">{c.name}</h1>
           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-ink-3">
             <Badge tone={st.tone}>{st.label}</Badge>
-            {isDone && <Badge tone="brand">Concluído</Badge>}
+            {leadStage !== 'found' && <Badge tone={stageMeta.tone}>{stageMeta.label}</Badge>}
             {c.niche?.name && <span>{c.niche.name}</span>}
             {c.business_status && c.business_status !== 'OPERATIONAL' && <Badge tone="danger">Fechada no Google</Badge>}
           </div>
@@ -134,6 +139,8 @@ export function CompanyPage() {
           {recheck.data.detail ? ` — ${recheck.data.detail}` : ''}.
         </Alert>
       )}
+
+      <ProspectingCard companyId={c.id} stage={leadStage} nextContactAt={lead?.next_contact_at} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>

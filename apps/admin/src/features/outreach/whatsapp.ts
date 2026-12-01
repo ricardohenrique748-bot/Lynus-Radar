@@ -67,17 +67,43 @@ export function formatBrPhone(raw: string | null | undefined): string {
   return raw ?? ''
 }
 
+export interface WhatsappSender {
+  /** Primeiro nome ou nome completo de quem está enviando (ex.: "Ricardo"). */
+  name?: string | null
+  /** Nome da empresa/organização remetente (ex.: "LynusTech"). */
+  companyName?: string | null
+  /** Se true, apresenta-se como fundador; caso contrário, como parte da equipe. */
+  isOwner?: boolean
+}
+
 export const WHATSAPP_TEMPLATES: Array<{ id: WhatsappTemplateId; label: string }> = [
-  { id: 'preview', label: 'Prévia do site' },
-  { id: 'direct_link', label: 'Com link direto' },
-  { id: 'short', label: 'Abordagem curta' },
+  { id: 'preview', label: 'Apresentação + link' },
+  { id: 'short', label: 'Pedir permissão (sem link)' },
+  { id: 'direct_link', label: 'Com dados do Google' },
 ]
 
-/** Gera mensagem personalizada de prospecção (tom humano, dados reais e opção de opt-out). */
+function formatOrgBrand(raw?: string | null): string {
+  const clean = raw?.trim()
+  if (!clean) return 'LynusTech'
+  if (clean.toLowerCase() === 'lynustech') return 'LynusTech'
+  return clean
+}
+
+function senderIntro(sender?: WhatsappSender): string {
+  const firstName = sender?.name?.trim().split(/\s+/)[0] || 'Ricardo'
+  const orgName = formatOrgBrand(sender?.companyName)
+  const isOwner = sender?.isOwner ?? true
+  return isOwner
+    ? `Sou ${firstName}, fundador da ${orgName}.`
+    : `Sou ${firstName}, da equipe comercial da ${orgName}.`
+}
+
+/** Gera mensagem personalizada de prospecção com apresentação do remetente e dados reais. */
 export function buildWhatsappMessage(
   target: WhatsappTarget,
   template: WhatsappTemplateId,
   previewUrl?: string,
+  sender?: WhatsappSender,
 ): string {
   const name = target.companyName.trim()
   const city = target.city?.trim()
@@ -87,30 +113,40 @@ export function buildWhatsappMessage(
       ? ` (nota ${Number(target.googleRating).toFixed(1).replace('.', ',')} com ${target.googleReviewsCount} avaliações)`
       : ''
   const cleanUrl = previewUrl?.trim() ? previewUrl.trim() : ''
-
-  if (template === 'direct_link') {
-    const linkPart = cleanUrl ? `\n\n${cleanUrl}` : ''
-    return (
-      `Olá, equipe da ${name}! Tudo bem?\n\n` +
-      `Montei uma prévia exclusiva de um site moderno para a ${name}${local ? `, já com as informações de vocês em ${local}` : ''}.${linkPart}\n\n` +
-      `Dá uma olhada quando puder — se curtir, personalizamos com as fotos e detalhes que vocês preferirem.\n\n` +
-      `(Se não tiver interesse, é só responder por aqui que não envio novas mensagens.)`
-    )
-  }
+  const intro = senderIntro(sender)
 
   if (template === 'short') {
     return (
-      `Olá, equipe da ${name}! Tudo bem?\n\n` +
-      `Trabalho com criação de sites profissionais${city ? ` para negócios em ${city}` : ''} e preparei uma demonstração sob medida para a ${name}. Posso te enviar por aqui para você dar uma olhada sem compromisso?`
+      `Olá! Tudo bem?\n\n` +
+      `${intro}\n\n` +
+      `Trabalhamos com criação de sites profissionais e desenvolvimento de sistemas para empresas.\n\n` +
+      `Gostaria de apresentar um exemplo do nosso trabalho. Desenvolvemos uma demonstração de site para você conhecer nosso estilo e visualizar as possibilidades para sua empresa.\n\n` +
+      `Posso te enviar o link para você dar uma olhada? Será um prazer conversar sobre um projeto para o seu negócio. 😊`
     )
   }
 
-  const linkLine = cleanUrl ? `\n\nLink da prévia: ${cleanUrl}` : ''
+  if (template === 'direct_link') {
+    const linkPart = cleanUrl
+      ? `\n\nConfira aqui: ${cleanUrl}\n\nDepois me conta o que achou! Será um prazer conversar sobre um projeto para o seu negócio. 😊`
+      : `\n\nPosso te enviar o link para você dar uma olhada? Será um prazer conversar sobre um projeto para o seu negócio. 😊`
+    return (
+      `Olá! Tudo bem?\n\n` +
+      `${intro}\n\n` +
+      `Trabalhamos com criação de sites profissionais e desenvolvimento de sistemas para empresas.\n\n` +
+      `Encontrei a ${name} no Google${ratingText}${local ? ` em ${local}` : ''} e desenvolvemos uma demonstração de site para você conhecer nosso estilo e visualizar as possibilidades para sua empresa.${linkPart}`
+    )
+  }
+
+  const tail = cleanUrl
+    ? `Confira aqui: ${cleanUrl}\n\nDepois me conta o que achou! Será um prazer conversar sobre um projeto para o seu negócio. 😊`
+    : `Posso te enviar o link para você dar uma olhada? Será um prazer conversar sobre um projeto para o seu negócio. 😊`
+
   return (
-    `Olá, equipe da ${name}! Tudo bem?\n\n` +
-    `Encontrei o perfil da ${name} no Google${ratingText} e notei que ainda não aparece um site oficial por lá. Preparei uma prévia gratuita de como ficaria o site de vocês — moderno, responsivo e com botão direto para o WhatsApp.${linkLine}\n\n` +
-    `${cleanUrl ? 'Quando puder, me diz o que achou!' : 'Posso te mandar por aqui para você dar uma olhada sem compromisso?'}\n\n` +
-    `(Caso não tenha interesse, é só avisar que não incomodo mais.)`
+    `Olá! Tudo bem?\n\n` +
+    `${intro}\n\n` +
+    `Trabalhamos com criação de sites profissionais e desenvolvimento de sistemas para empresas.\n\n` +
+    `Gostaria de apresentar um exemplo do nosso trabalho. Desenvolvemos uma demonstração de site para você conhecer nosso estilo e visualizar as possibilidades para sua empresa.\n\n` +
+    tail
   )
 }
 

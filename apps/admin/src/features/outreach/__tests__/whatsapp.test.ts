@@ -28,18 +28,31 @@ describe('outreach — WhatsApp', () => {
     expect(formatBrPhone('551732148800')).toBe('(17) 3214-8800')
   })
 
-  it('monta mensagens personalizadas com dados reais e link de prévia quando informado', () => {
-    const m1 = buildWhatsappMessage(target, 'preview')
-    expect(m1).toContain('CIRP - Clínicas Integradas Rio Preto')
-    expect(m1).toContain('4,8')
-    expect(m1).toContain('230 avaliações')
+  it('monta mensagens personalizadas com apresentação, dados reais e link de prévia', () => {
+    const m1 = buildWhatsappMessage(target, 'preview', 'https://previa.lynus.com.br/cirp', {
+      name: 'Ricardo Henrique',
+      companyName: 'Lynustech',
+      isOwner: true,
+    })
+    expect(m1).toContain('Sou Ricardo, fundador da LynusTech.')
+    expect(m1).toContain('criação de sites profissionais e desenvolvimento de sistemas para empresas')
+    expect(m1).toContain('Confira aqui: https://previa.lynus.com.br/cirp')
+    expect(m1).toContain('Depois me conta o que achou!')
 
-    const m2 = buildWhatsappMessage(target, 'direct_link', 'https://previa.lynus.com.br/cirp')
-    expect(m2).toContain('https://previa.lynus.com.br/cirp')
-    expect(m2).toContain('Redentora, São José do Rio Preto')
+    const m2 = buildWhatsappMessage(target, 'short', 'https://previa.lynus.com.br/cirp', {
+      name: 'Beatriz Luz Oliveira',
+      companyName: 'Lynustech',
+      isOwner: false,
+    })
+    expect(m2).toContain('Sou Beatriz, da equipe comercial da LynusTech.')
+    expect(m2).toContain('Posso te enviar o link para você dar uma olhada?')
+    expect(m2).not.toContain('https://previa.lynus.com.br/cirp')
 
-    const m3 = buildWhatsappMessage(target, 'short')
-    expect(m3).toContain('São José do Rio Preto')
+    const m3 = buildWhatsappMessage(target, 'direct_link', 'https://previa.lynus.com.br/cirp')
+    expect(m3).toContain('Sou Ricardo, fundador da LynusTech.')
+    expect(m3).toContain('4,8')
+    expect(m3).toContain('230 avaliações')
+    expect(m3).toContain('Redentora, São José do Rio Preto')
   })
 
   it('gera link wa.me válido com texto codificado', () => {

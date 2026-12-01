@@ -1,5 +1,5 @@
 import { clsx } from 'clsx'
-import { Building2, CheckCircle2, ChevronLeft, ChevronRight, LayoutTemplate, MapPin, RotateCcw, Star, X } from 'lucide-react'
+import { Building2, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, LayoutTemplate, MapPin, NotebookPen, RotateCcw, Star, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Alert, Badge, Button, Card, EmptyState, Input, Select, Spinner } from '@/components/ui'
@@ -18,6 +18,8 @@ import {
 } from '../radar/api'
 import { scoreTone } from '../radar/score'
 import { MAX_BATCH, useGenerateSites } from '../sites/api'
+import { getLatestProspectingNote, LEAD_STAGES, type LeadStage } from './prospecting'
+import { ProspectingModal, type ProspectingModalTarget } from './ProspectingPanel'
 
 const STATUS_OPTIONS = Object.entries(WEBSITE_STATUS) as Array<[WebsiteStatus, { label: string }]>
 
@@ -63,6 +65,7 @@ export function CompaniesPage() {
   const generate = useGenerateSites(organization.id)
   const setCompleted = useSetCompaniesCompleted(organization.id)
   const [togglingId, setTogglingId] = useState<string | null>(null)
+  const [prospectingTarget, setProspectingTarget] = useState<ProspectingModalTarget | null>(null)
 
   const toggle = (cid: string) =>
     setSelected((prev) => {
@@ -127,6 +130,12 @@ export function CompaniesPage() {
             <option value="">Todas (pendentes e concluídas)</option>
             <option value="open">Somente pendentes</option>
             <option value="done">Somente concluídas</option>
+            <option value="stage:message_sent">Mensagem enviada</option>
+            <option value="stage:replied">Respondeu</option>
+            <option value="stage:interested">Interessado</option>
+            <option value="stage:proposal_sent">Proposta enviada</option>
+            <option value="stage:negotiation">Em negociação</option>
+            <option value="stage:lost">Perdido / Sem interesse</option>
           </Select>
         </div>
         {filters.searchId && (
@@ -184,7 +193,7 @@ export function CompaniesPage() {
         )}
         {data && data.rows.length > 0 && (
           <div className={clsx('overflow-x-auto transition-opacity', isFetching && 'opacity-60')}>
-            <table className="w-full min-w-[960px] text-sm">
+            <table className="w-full min-w-[1120px] text-sm">
               <thead>
                 <tr className="border-b border-line text-left text-[11px] uppercase tracking-wider text-ink-3">
                   {canWrite && <th className="w-10 pl-5"><span className="sr-only">Selecionar</span></th>}
@@ -194,6 +203,7 @@ export function CompaniesPage() {
                   <th className="px-3 py-2.5 font-medium">Site</th>
                   <th className="px-3 py-2.5 font-medium">Google</th>
                   <th className="px-3 py-2.5 font-medium">Telefone</th>
+                  <th className="px-3 py-2.5 font-medium">Andamento</th>
                   <th className="px-5 py-2.5 text-right font-medium">Status</th>
                 </tr>
               </thead>
@@ -201,8 +211,13 @@ export function CompaniesPage() {
                 {data.rows.map((c) => {
                   const st = WEBSITE_STATUS[c.website_status]
                   const closed = c.business_status && c.business_status !== 'OPERATIONAL'
-                  const done = c.lead?.[0]?.stage === 'won'
+                  const lead = c.lead?.[0] ?? null
+                  const leadStage: LeadStage = lead?.stage ?? 'found'
+                  const stageMeta = LEAD_STAGES[leadStage]
+                  const latestNote = getLatestProspectingNote(lead?.activities)
+                  const done = leadStage === 'won'
                   const busy = togglingId === c.id
+                  const hasProgress = leadStage !== 'found' || Boolean(latestNote) || Boolean(lead?.next_contact_at)
                   return (
                     <tr
                       key={c.id}
@@ -251,6 +266,51 @@ export function CompaniesPage() {
                         )}
                       </td>
                       <td className="whitespace-nowrap px-3 py-3 text-ink-2">{c.phone ?? '—'}</td>
+                      <td className="max-w-[260px] px-3 py-3">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setProspectingTarget({
+                              companyId: c.id,
+                              companyName: c.name,
+                              stage: leadStage,
+                              nextContactAt: lead?.next_contact_at ?? null,
+                            })
+                          }
+                          title={latestNote?.body ?? 'Clique para descrever ou atualizar o andamento da prospecção'}
+                          className={clsx(
+                            'group w-full rounded-lg border px-2.5 py-1.5 text-left transition-colors',
+                            hasProgress
+                              ? 'border-line bg-surface-2/60 hover:border-brand/40 hover:bg-surface-2'
+                              : 'border-dashed border-line-strong/80 text-ink-3 hover:border-brand/40 hover:bg-brand-soft/40 hover:text-brand-strong',
+                          )}
+                        >
+                          {hasProgress ? (
+                            <div className="space-y-1">
+                              <div className="flex items-center justify-between gap-1.5">
+                                <Badge tone={stageMeta.tone}>{stageMeta.short}</Badge>
+                                <NotebookPen className="size-3 shrink-0 text-ink-3 group-hover:text-brand-strong" />
+                              </div>
+                              {latestNote?.body && (
+                                <p className="line-clamp-2 text-xs leading-snug text-ink-2">
+                                  {latestNote.body}
+                                </p>
+                              )}
+                              {lead?.next_contact_at && (
+                                <p className="inline-flex items-center gap-1 text-[11px] text-warning">
+                                  <CalendarClock className="size-3 shrink-0" />
+                                  {new Date(lead.next_contact_at).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}
+                                </p>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 text-xs">
+                              <NotebookPen className="size-3.5 shrink-0" />
+                              Descrever andamento
+                            </span>
+                          )}
+                        </button>
+                      </td>
                       <td className="whitespace-nowrap px-5 py-3 text-right">
                         {canWrite ? (
                           <button
@@ -295,6 +355,13 @@ export function CompaniesPage() {
           </div>
         )}
       </Card>
+
+      {prospectingTarget && (
+        <ProspectingModal
+          target={prospectingTarget}
+          onClose={() => setProspectingTarget(null)}
+        />
+      )}
     </div>
   )
 }
