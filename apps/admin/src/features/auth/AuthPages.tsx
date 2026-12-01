@@ -1,3 +1,4 @@
+import { Eye, EyeOff } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { z } from 'zod'
@@ -5,8 +6,25 @@ import { AuthLayout } from '@/components/layout/AuthLayout'
 import { Alert, Button, Field, Input } from '@/components/ui'
 import { googleAuthEnabled } from '@/lib/env'
 import { toUserMessage } from '@/lib/errors'
+import { getRememberPreference, setRememberPreference } from '@/lib/supabase'
 import { useAuth } from '@/providers/AuthProvider'
 import { safeNext } from '@/routes/guards'
+
+const SAVED_EMAIL_KEY = 'lynus.auth.saved_email'
+
+/** Solicita ao gerenciador de senhas nativo do navegador (Chrome/Edge) que ofereça salvar a credencial. */
+async function offerBrowserSavePassword(email: string, password: string) {
+  try {
+    const w = window as unknown as {
+      PasswordCredential?: new (data: { id: string; password: string; name?: string }) => Credential
+    }
+    if (w.PasswordCredential && navigator.credentials?.store) {
+      await navigator.credentials.store(new w.PasswordCredential({ id: email, password, name: email }))
+    }
+  } catch {
+    // navegadores sem Credential Management API usam o autocomplete nativo do <form>
+  }
+}
 
 const emailSchema = z.email('Informe um e-mail válido')
 const passwordSchema = z
@@ -72,8 +90,12 @@ export function LoginPage() {
   const { signIn } = useAuth()
   const [params] = useSearchParams()
   const navigate = useNavigate()
-  const [email, setEmail] = useState('')
+  const [remember, setRemember] = useState<boolean>(() => getRememberPreference())
+  const [email, setEmail] = useState<string>(() =>
+    typeof window !== 'undefined' && getRememberPreference() ? (window.localStorage.getItem(SAVED_EMAIL_KEY) ?? '') : '',
+  )
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [errors, setErrors] = useState<Errors>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -87,7 +109,12 @@ export function LoginPage() {
     setFormError(null)
     setBusy(true)
     try {
+      setRememberPreference(remember)
+      if (remember) window.localStorage.setItem(SAVED_EMAIL_KEY, parsed.data.email)
+      else window.localStorage.removeItem(SAVED_EMAIL_KEY)
+
       await signIn(parsed.data.email, parsed.data.password)
+      if (remember) void offerBrowserSavePassword(parsed.data.email, parsed.data.password)
       navigate(next, { replace: true })
     } catch (err) {
       setFormError(toUserMessage(err))
@@ -99,22 +126,59 @@ export function LoginPage() {
   const signupLink = `/cadastro${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`
   return (
     <AuthLayout title="Entrar" subtitle="Acesse o painel da sua organização.">
-      <form onSubmit={onSubmit} className="space-y-4" noValidate>
+      <form onSubmit={onSubmit} method="post" autoComplete="on" className="space-y-4" noValidate>
         {formError && <Alert>{formError}</Alert>}
         <GoogleButton next={next} onError={setFormError} />
         <Field label="E-mail" error={errors.email}>
           {(id, d) => (
-            <Input id={id} aria-describedby={d} aria-invalid={!!errors.email} type="email" autoComplete="email"
-              value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
+            <Input
+              id={id}
+              name="username"
+              aria-describedby={d}
+              aria-invalid={!!errors.email}
+              type="email"
+              autoComplete="username"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoFocus={!email}
+            />
           )}
         </Field>
         <Field label="Senha" error={errors.password}>
           {(id, d) => (
-            <Input id={id} aria-describedby={d} aria-invalid={!!errors.password} type="password" autoComplete="current-password"
-              value={password} onChange={(e) => setPassword(e.target.value)} />
+            <div className="relative">
+              <Input
+                id={id}
+                name="password"
+                aria-describedby={d}
+                aria-invalid={!!errors.password}
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="pr-10"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-ink-3 hover:text-ink-2"
+              >
+                {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              </button>
+            </div>
           )}
         </Field>
-        <div className="flex justify-end">
+        <div className="flex items-center justify-between gap-2">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-ink-2 select-none">
+            <input
+              type="checkbox"
+              checked={remember}
+              onChange={(e) => setRemember(e.target.checked)}
+              className="size-3.5 rounded border-line-strong accent-brand"
+            />
+            Lembrar login e manter conectado
+          </label>
           <Link to="/esqueci-senha" className="text-xs text-ink-2 hover:text-brand-strong">Esqueci minha senha</Link>
         </div>
         <Button type="submit" size="lg" className="w-full" loading={busy}>Entrar</Button>
