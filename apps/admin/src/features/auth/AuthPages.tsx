@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { z } from 'zod'
 import { AuthLayout } from '@/components/layout/AuthLayout'
 import { Alert, Button, Field, Input } from '@/components/ui'
+import { googleAuthEnabled } from '@/lib/env'
 import { toUserMessage } from '@/lib/errors'
 import { useAuth } from '@/providers/AuthProvider'
 import { safeNext } from '@/routes/guards'
@@ -24,6 +25,46 @@ function fieldErrors(error: z.ZodError): Errors {
     out[key] ??= issue.message
   }
   return out
+}
+
+/* ------------------------------------------------------------------ Google */
+function GoogleButton({ next, onError }: { next: string; onError(message: string): void }) {
+  const { signInWithGoogle } = useAuth()
+  const [busy, setBusy] = useState(false)
+  if (!googleAuthEnabled) return null
+  return (
+    <>
+      <Button
+        variant="secondary"
+        size="lg"
+        className="w-full"
+        loading={busy}
+        icon={<GoogleIcon />}
+        onClick={async () => {
+          setBusy(true)
+          try {
+            await signInWithGoogle(next)
+          } catch (err) {
+            onError(toUserMessage(err))
+            setBusy(false)
+          }
+        }}
+      >
+        Continuar com Google
+      </Button>
+      <div className="flex items-center gap-3 text-[11px] uppercase tracking-wider text-ink-3">
+        <span className="h-px flex-1 bg-line" /> ou <span className="h-px flex-1 bg-line" />
+      </div>
+    </>
+  )
+}
+
+function GoogleIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-4" aria-hidden>
+      <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.3-1.6 3.8-5.4 3.8-3.3 0-5.9-2.7-5.9-6s2.7-6 5.9-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.4 14.6 2.4 12 2.4 6.7 2.4 2.4 6.7 2.4 12s4.3 9.6 9.6 9.6c5.5 0 9.2-3.9 9.2-9.4 0-.6-.1-1.1-.2-1.6H12z" />
+    </svg>
+  )
 }
 
 /* ------------------------------------------------------------------ Entrar */
@@ -60,6 +101,7 @@ export function LoginPage() {
     <AuthLayout title="Entrar" subtitle="Acesse o painel da sua organização.">
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         {formError && <Alert>{formError}</Alert>}
+        <GoogleButton next={next} onError={setFormError} />
         <Field label="E-mail" error={errors.email}>
           {(id, d) => (
             <Input id={id} aria-describedby={d} aria-invalid={!!errors.email} type="email" autoComplete="email"
@@ -138,6 +180,7 @@ export function SignupPage() {
     <AuthLayout title="Criar conta" subtitle="Comece a prospectar com dados confiáveis.">
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         {formError && <Alert>{formError}</Alert>}
+        <GoogleButton next={next} onError={setFormError} />
         <Field label="Nome completo" error={errors.fullName}>
           {(id, d) => <Input id={id} aria-describedby={d} aria-invalid={!!errors.fullName} autoComplete="name" value={form.fullName} onChange={set('fullName')} autoFocus />}
         </Field>

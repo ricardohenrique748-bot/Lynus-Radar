@@ -54,3 +54,31 @@ Após alterar migrações:
 ```bash
 npx supabase gen types typescript --local > apps/admin/src/types/database.ts
 ```
+
+## 6. Radar (Google Maps)
+A busca roda na Edge Function `supabase/functions/radar`. A chave do Google **nunca** vai para o navegador.
+
+1. Google Cloud Console → crie um projeto → ative o faturamento.
+2. Ative a **Places API (New)** → *Credenciais* → crie uma chave de API e restrinja-a à Places API (New).
+3. Cadastre a chave como segredo:
+   - **Local:** crie `supabase/functions/.env` com `GOOGLE_MAPS_API_KEY=...` e rode `npx supabase functions serve --env-file supabase/functions/.env`
+   - **Nuvem:** `npx supabase secrets set GOOGLE_MAPS_API_KEY=...` e `npx supabase functions deploy radar`
+4. Ajuste o limite mensal em *Organização → Limite mensal do Radar* (padrão US$ 10).
+
+Custo estimado: ~US$ 0,035 por chamada (até 20 empresas). O Google dá uma cota grátis mensal por SKU — confira os valores atuais na página de preços da Google Maps Platform antes de usar em volume.
+
+Sem a chave, a tela do Radar mostra o passo a passo e nenhuma chamada é feita.
+
+### Testar o Radar sem gastar
+Um servidor falso imita o Google Places:
+```bash
+node supabase/tests/mock-places.mjs                                         # terminal 1
+npx supabase functions serve --env-file supabase/tests/radar-test.env       # terminal 2
+npm run test:e2e:radar                                                      # terminal 3
+```
+
+## 7. Login com Google (opcional)
+1. Google Cloud Console → *APIs e serviços → Credenciais* → **ID do cliente OAuth** (aplicativo da Web).
+   - URI de redirecionamento autorizado: `https://<projeto>.supabase.co/auth/v1/callback`
+2. Supabase → *Authentication → Providers → Google*: cole o Client ID e o Client Secret e ative.
+3. No `apps/admin/.env`: `VITE_AUTH_GOOGLE=true` (o botão "Continuar com Google" só aparece com isso ligado).

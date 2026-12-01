@@ -11,6 +11,7 @@
     "typecheck": "npm run typecheck -w @lynus/admin",
     "test": "npm run test -w @lynus/admin",
     "test:db": "bash supabase/tests/run.sh",
-    "test:e2e": "node supabase/tests/e2e-api.mjs"
+    "test:e2e": "node supabase/tests/e2e-api.mjs",
+    "test:e2e:radar": "node supabase/tests/e2e-radar.mjs"
   }
 }

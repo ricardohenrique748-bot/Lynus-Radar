@@ -23,4 +23,7 @@ for f in migrations/*.sql; do
   run_sql < "$f"
 done
 echo "→ testes"
-run_sql < tests/10_rls_and_rules.sql 2>&1 | sed 's/^psql:[^ ]* NOTICE:  /  /'
+for f in tests/[1-9]*.sql; do
+  echo "→ $f"
+  run_sql < "$f" 2>&1 | sed 's/^psql:[^ ]* NOTICE:  /  /'
+done

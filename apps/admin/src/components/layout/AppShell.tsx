@@ -1,5 +1,5 @@
 import { clsx } from 'clsx'
-import { Building2, ChevronsUpDown, LayoutDashboard, LogOut, Menu, Plus, Settings, UserRound, X } from 'lucide-react'
+import { Building2, ChevronsUpDown, LayoutDashboard, LogOut, Menu, Plus, Radar, Settings, Store, UserRound, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { initials } from '@/lib/format'
@@ -7,10 +7,25 @@ import { useAuth } from '@/providers/AuthProvider'
 import { ROLE_LABELS, useOrg } from '@/providers/OrgProvider'
 import { Logo } from './Logo'
 
-const NAV = [
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
-  { to: '/configuracoes/organizacao', label: 'Organização', icon: Building2 },
-  { to: '/configuracoes/perfil', label: 'Meu perfil', icon: UserRound },
+const NAV_GROUPS = [
+  {
+    title: 'Plataforma',
+    items: [{ to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true }],
+  },
+  {
+    title: 'Prospecção',
+    items: [
+      { to: '/radar', label: 'Radar', icon: Radar },
+      { to: '/empresas', label: 'Empresas', icon: Store },
+    ],
+  },
+  {
+    title: 'Configurações',
+    items: [
+      { to: '/configuracoes/organizacao', label: 'Organização', icon: Building2 },
+      { to: '/configuracoes/perfil', label: 'Meu perfil', icon: UserRound },
+    ],
+  },
 ]
 
 export function AppShell() {
@@ -36,27 +51,31 @@ export function AppShell() {
         <div className="px-3">
           <OrgSwitcher />
         </div>
-        <nav className="mt-6 flex-1 space-y-0.5 px-3" aria-label="Principal">
-          <p className="px-3 pb-2 text-[10px] font-medium uppercase tracking-[0.14em] text-ink-3">Plataforma</p>
-          {NAV.map(({ to, label, icon: Icon, end }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={end}
-              className={({ isActive }) =>
-                clsx(
-                  'group flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
-                  isActive ? 'bg-brand-soft text-ink' : 'text-ink-2 hover:bg-surface-2 hover:text-ink',
-                )
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  <Icon className={clsx('size-4', isActive ? 'text-brand-strong' : 'text-ink-3 group-hover:text-ink-2')} />
-                  {label}
-                </>
-              )}
-            </NavLink>
+        <nav className="mt-6 flex-1 space-y-5 overflow-y-auto px-3" aria-label="Principal">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.title} className="space-y-0.5">
+              <p className="px-3 pb-2 text-[10px] font-medium uppercase tracking-[0.14em] text-ink-3">{group.title}</p>
+              {group.items.map(({ to, label, icon: Icon, ...rest }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={'end' in rest ? rest.end : false}
+                  className={({ isActive }) =>
+                    clsx(
+                      'group flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
+                      isActive ? 'bg-brand-soft text-ink' : 'text-ink-2 hover:bg-surface-2 hover:text-ink',
+                    )
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
+                      <Icon className={clsx('size-4', isActive ? 'text-brand-strong' : 'text-ink-3 group-hover:text-ink-2')} />
+                      {label}
+                    </>
+                  )}
+                </NavLink>
+              ))}
+            </div>
           ))}
         </nav>
         <UserMenu />

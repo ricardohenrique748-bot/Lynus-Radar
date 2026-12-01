@@ -9,6 +9,7 @@ interface AuthContextValue {
   /** true quando o usuário chegou pelo link de redefinição de senha */
   recoveryMode: boolean
   signIn(email: string, password: string): Promise<void>
+  signInWithGoogle(redirectPath?: string): Promise<void>
   signUp(email: string, password: string, fullName: string, redirectPath?: string): Promise<{ needsConfirmation: boolean }>
   sendPasswordReset(email: string): Promise<void>
   updatePassword(password: string): Promise<void>
@@ -50,6 +51,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       recoveryMode,
       async signIn(email, password) {
         const { error } = await supabase.auth.signInWithPassword({ email, password })
+        if (error) throw error
+      },
+      async signInWithGoogle(redirectPath = '/') {
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: { redirectTo: `${window.location.origin}${redirectPath}` },
+        })
         if (error) throw error
       },
       async signUp(email, password, fullName, redirectPath = '/') {

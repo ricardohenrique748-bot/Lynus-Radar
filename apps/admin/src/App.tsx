@@ -40,6 +40,18 @@ const router = createBrowserRouter([
                 path: '/',
                 lazy: () => import('@/features/dashboard/DashboardPage').then((m) => ({ Component: m.DashboardPage })),
               },
+              {
+                path: '/radar',
+                lazy: () => import('@/features/radar/RadarPage').then((m) => ({ Component: m.RadarPage })),
+              },
+              {
+                path: '/empresas',
+                lazy: () => import('@/features/companies/CompaniesPage').then((m) => ({ Component: m.CompaniesPage })),
+              },
+              {
+                path: '/empresas/:id',
+                lazy: () => import('@/features/companies/CompanyPage').then((m) => ({ Component: m.CompanyPage })),
+              },
               { path: '/configuracoes/organizacao', element: <OrganizationSettingsPage /> },
               { path: '/configuracoes/perfil', element: <ProfileSettingsPage /> },
             ],

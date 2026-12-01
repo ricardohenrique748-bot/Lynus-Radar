@@ -24,10 +24,65 @@ export function OrganizationSettingsPage() {
         <p className="mt-1 text-sm text-ink-3">Seu papel: {ROLE_LABELS[role]}</p>
       </header>
       <GeneralSection key={organization.id} />
+      <RadarLimitSection key={`radar-${organization.id}`} />
       <MembersSection />
       {can('manage_members') && <InvitationsSection />}
       {can('delete_org') && <DangerZone />}
     </div>
+  )
+}
+
+/* ------------------------------------------------------------------ Limite do Radar */
+function RadarLimitSection() {
+  const { organization } = useCurrentOrg()
+  const { can, refresh } = useOrg()
+  const settings = (organization.settings ?? {}) as { radar?: { monthly_limit_usd?: number } }
+  const current = settings.radar?.monthly_limit_usd ?? 10
+  const [value, setValue] = useState(String(current).replace('.', ','))
+  const [msg, setMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null)
+  const editable = can('manage_org')
+
+  const save = useMutation({
+    mutationFn: async () => {
+      const limit = Number(value.replace(',', '.'))
+      if (!Number.isFinite(limit) || limit < 0 || limit > 1000) throw new Error('Informe um valor entre 0 e 1.000 dólares.')
+      const next = { ...settings, radar: { ...settings.radar, monthly_limit_usd: Math.round(limit * 100) / 100 } }
+      const { error } = await getSupabase().from('organizations').update({ settings: next }).eq('id', organization.id)
+      if (error) throw error
+    },
+    onSuccess: async () => {
+      await refresh()
+      setMsg({ tone: 'success', text: 'Limite salvo.' })
+    },
+    onError: (e) => setMsg({ tone: 'danger', text: toUserMessage(e) }),
+  })
+
+  return (
+    <Card>
+      <CardHeader
+        title="Limite mensal do Radar"
+        description="Teto de gasto com a API do Google Maps por mês. Buscas que passariam do limite são bloqueadas."
+      />
+      <form
+        className="flex flex-wrap items-end gap-3 p-5"
+        onSubmit={(e) => {
+          e.preventDefault()
+          setMsg(null)
+          save.mutate()
+        }}
+      >
+        <div className="w-48">
+          <Field label="Limite (US$)">
+            {(id) => (
+              <Input id={id} inputMode="decimal" value={value} disabled={!editable} onChange={(e) => setValue(e.target.value)} />
+            )}
+          </Field>
+        </div>
+        {editable && <Button type="submit" variant="secondary" loading={save.isPending}>Salvar</Button>}
+        {!editable && <p className="text-xs text-ink-3">Somente proprietários e administradores alteram o limite.</p>}
+        {msg && <div className="w-full"><Alert tone={msg.tone}>{msg.text}</Alert></div>}
+      </form>
+    </Card>
   )
 }
 

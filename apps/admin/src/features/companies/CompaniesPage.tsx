@@ -1,0 +1,187 @@
+import { clsx } from 'clsx'
+import { Building2, ChevronLeft, ChevronRight, MapPin, Star, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { Alert, Badge, Button, Card, EmptyState, Input, Select, Spinner } from '@/components/ui'
+import { toUserMessage } from '@/lib/errors'
+import { formatInt } from '@/lib/format'
+import { useCurrentOrg } from '@/providers/OrgProvider'
+import type { WebsiteStatus } from '@/types/database'
+import { COMPANIES_PAGE_SIZE, useCompanies, useNiches, WEBSITE_STATUS, type CompanyFilters } from '../radar/api'
+import { scoreTone } from '../radar/score'
+
+const STATUS_OPTIONS = Object.entries(WEBSITE_STATUS) as Array<[WebsiteStatus, { label: string }]>
+
+export function CompaniesPage() {
+  const { organization } = useCurrentOrg()
+  const [params, setParams] = useSearchParams()
+  const niches = useNiches()
+
+  const filters: CompanyFilters = {
+    q: params.get('q') ?? '',
+    status: (params.get('site') as WebsiteStatus | null) ?? '',
+    nicheId: params.get('nicho') ?? '',
+    city: params.get('cidade') ?? '',
+    searchId: params.get('pesquisa') ?? '',
+    page: Math.max(0, Number(params.get('p') ?? 0) || 0),
+  }
+
+  // campos de texto com atraso para não consultar a cada tecla
+  const [q, setQ] = useState(filters.q)
+  const [city, setCity] = useState(filters.city)
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (q !== filters.q || city !== filters.city) update({ q, cidade: city })
+    }, 350)
+    return () => clearTimeout(t)
+  }, [q, city])
+
+  function update(patch: Record<string, string>, keepPage = false) {
+    const next = new URLSearchParams(params)
+    for (const [k, v] of Object.entries(patch)) {
+      if (v) next.set(k, v)
+      else next.delete(k)
+    }
+    if (!keepPage) next.delete('p')
+    setParams(next, { replace: true })
+  }
+
+  const { data, isLoading, isFetching, error } = useCompanies(organization.id, filters)
+  const pages = data ? Math.ceil(data.total / COMPANIES_PAGE_SIZE) : 0
+
+  return (
+    <div className="animate-fade-up space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-medium uppercase tracking-[0.14em] text-brand-strong">Prospecção</p>
+          <h1 className="mt-1 font-display text-2xl font-semibold text-ink sm:text-3xl">Empresas</h1>
+          <p className="mt-1 text-sm text-ink-3">Ordenadas pela nota de oportunidade (maiores primeiro).</p>
+        </div>
+        <Link to="/radar" className="inline-flex h-10 items-center rounded-lg border border-line-strong bg-surface-3 px-4 text-sm font-medium text-ink hover:bg-line">
+          Nova busca no Radar
+        </Link>
+      </header>
+
+      <Card className="p-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Input aria-label="Buscar por nome" placeholder="Buscar por nome…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <Input aria-label="Cidade" placeholder="Cidade" value={city} onChange={(e) => setCity(e.target.value)} />
+          <Select aria-label="Situação do site" value={filters.status} onChange={(e) => update({ site: e.target.value })}>
+            <option value="">Todas as situações</option>
+            {STATUS_OPTIONS.map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+          </Select>
+          <Select aria-label="Nicho" value={filters.nicheId} onChange={(e) => update({ nicho: e.target.value })}>
+            <option value="">Todos os nichos</option>
+            {niches.data?.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
+          </Select>
+        </div>
+        {filters.searchId && (
+          <div className="mt-3">
+            <button onClick={() => update({ pesquisa: '' })} className="inline-flex items-center gap-1.5 rounded-full border border-brand/30 bg-brand-soft px-3 py-1 text-xs text-brand-strong">
+              Somente uma busca do Radar <X className="size-3" />
+            </button>
+          </div>
+        )}
+      </Card>
+
+      {error && <Alert>{toUserMessage(error)}</Alert>}
+
+      <Card className="overflow-hidden">
+        {isLoading && <div className="grid place-items-center py-16"><Spinner /></div>}
+        {data && data.rows.length === 0 && (
+          <EmptyState icon={<Building2 className="size-5" />} title="Nenhuma empresa encontrada">
+            {filters.q || filters.city || filters.status || filters.nicheId || filters.searchId
+              ? 'Nenhuma empresa corresponde aos filtros.'
+              : 'Rode uma busca no Radar para trazer empresas do Google Maps.'}
+          </EmptyState>
+        )}
+        {data && data.rows.length > 0 && (
+          <div className={clsx('overflow-x-auto transition-opacity', isFetching && 'opacity-60')}>
+            <table className="w-full min-w-[860px] text-sm">
+              <thead>
+                <tr className="border-b border-line text-left text-[11px] uppercase tracking-wider text-ink-3">
+                  <th className="px-5 py-2.5 font-medium">Nota</th>
+                  <th className="px-3 py-2.5 font-medium">Empresa</th>
+                  <th className="px-3 py-2.5 font-medium">Local</th>
+                  <th className="px-3 py-2.5 font-medium">Site</th>
+                  <th className="px-3 py-2.5 font-medium">Google</th>
+                  <th className="px-5 py-2.5 font-medium">Telefone</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.rows.map((c) => {
+                  const st = WEBSITE_STATUS[c.website_status]
+                  const closed = c.business_status && c.business_status !== 'OPERATIONAL'
+                  return (
+                    <tr key={c.id} className="border-b border-line/60 last:border-0 hover:bg-surface-2/60">
+                      <td className="px-5 py-3"><ScorePill score={c.opportunity_score} /></td>
+                      <td className="px-3 py-3">
+                        <Link to={`/empresas/${c.id}`} className="font-medium text-ink hover:text-brand-strong">{c.name}</Link>
+                        <p className="text-xs text-ink-3">
+                          {c.niche?.name ?? 'Sem nicho'}
+                          {closed && <span className="ml-2 text-danger">fechada</span>}
+                        </p>
+                      </td>
+                      <td className="px-3 py-3 text-ink-2">
+                        {[c.neighborhood, c.city, c.state].filter(Boolean).join(' · ') || '—'}
+                      </td>
+                      <td className="px-3 py-3"><Badge tone={st.tone}>{st.label}</Badge></td>
+                      <td className="px-3 py-3 text-ink-2">
+                        {c.google_rating !== null ? (
+                          <span className="inline-flex items-center gap-1">
+                            <Star className="size-3.5 fill-warning text-warning" />
+                            {Number(c.google_rating).toFixed(1).replace('.', ',')}
+                            <span className="text-ink-3">({formatInt(c.google_reviews_count ?? 0)})</span>
+                          </span>
+                        ) : (
+                          <span className="text-ink-3">sem avaliações</span>
+                        )}
+                        {c.google_maps_url && (
+                          <a href={c.google_maps_url} target="_blank" rel="noreferrer" className="ml-2 inline-flex text-ink-3 hover:text-ink" aria-label="Abrir no Google Maps">
+                            <MapPin className="size-3.5" />
+                          </a>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap px-5 py-3 text-ink-2">{c.phone ?? '—'}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {data && data.total > 0 && (
+          <div className="flex items-center justify-between border-t border-line px-5 py-3 text-xs text-ink-3">
+            <span>
+              {formatInt(filters.page * COMPANIES_PAGE_SIZE + 1)}–{formatInt(Math.min((filters.page + 1) * COMPANIES_PAGE_SIZE, data.total))} de {formatInt(data.total)}
+            </span>
+            <div className="flex gap-2">
+              <Button size="sm" variant="ghost" disabled={filters.page === 0} onClick={() => update({ p: String(filters.page - 1) }, true)} icon={<ChevronLeft className="size-4" />}>Anterior</Button>
+              <Button size="sm" variant="ghost" disabled={filters.page + 1 >= pages} onClick={() => update({ p: String(filters.page + 1) }, true)}>
+                Próxima <ChevronRight className="size-4" />
+              </Button>
+            </div>
+          </div>
+        )}
+      </Card>
+    </div>
+  )
+}
+
+export function ScorePill({ score, large }: { score: number | null; large?: boolean }) {
+  const tone = scoreTone(score)
+  return (
+    <span
+      title="Nota de oportunidade (0–100)"
+      className={clsx(
+        'inline-grid place-items-center rounded-lg border font-display font-semibold tabular-nums',
+        large ? 'size-14 text-xl' : 'size-9 text-sm',
+        tone === 'brand' && 'border-brand/30 bg-brand-soft text-brand-strong',
+        tone === 'warning' && 'border-warning/30 bg-warning-soft text-warning',
+        tone === 'neutral' && 'border-line-strong bg-surface-3 text-ink-2',
+      )}
+    >
+      {score ?? '—'}
+    </span>
+  )
+}

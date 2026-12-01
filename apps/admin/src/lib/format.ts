@@ -11,6 +11,9 @@ const int = new Intl.NumberFormat('pt-BR')
 export const formatBRL = (cents: number) => brl.format(cents / 100)
 export const formatBRLCompact = (cents: number) => brlCompact.format(cents / 100)
 export const formatUSD = (value: number) => usd.format(value)
+const usdPrecise = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 3 })
+/** Para valores pequenos de API (ex.: US$ 0,035). */
+export const formatUSDPrecise = (value: number) => usdPrecise.format(value)
 export const formatInt = (value: number) => int.format(value)
 
 const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
