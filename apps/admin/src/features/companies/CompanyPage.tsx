@@ -1,7 +1,9 @@
-import { ArrowLeft, ExternalLink, Globe, LayoutTemplate, MapPin, Phone, RefreshCw, Star } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { ArrowLeft, ExternalLink, Globe, LayoutTemplate, MapPin, MessageCircle, Phone, RefreshCw, Star } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Spinner } from '@/components/ui'
+import { WhatsappModal } from '@/features/outreach/WhatsappModal'
+import { formatBrPhone } from '@/features/outreach/whatsapp'
 import { toUserMessage } from '@/lib/errors'
 import { formatInt } from '@/lib/format'
 import { useCurrentOrg, useOrg } from '@/providers/OrgProvider'
@@ -33,6 +35,7 @@ export function CompanyPage() {
   const sites = useCompanySites(organization.id, id)
   const generate = useGenerateSites(organization.id)
   const navigate = useNavigate()
+  const [whatsappOpen, setWhatsappOpen] = useState(false)
 
   async function onGenerate() {
     const [r] = await generate.mutateAsync([id]).catch(() => [])
@@ -76,6 +79,9 @@ export function CompanyPage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" icon={<MessageCircle className="size-4 text-brand-strong" />} onClick={() => setWhatsappOpen(true)}>
+            Enviar no WhatsApp
+          </Button>
           {c.google_maps_url && (
             <a href={c.google_maps_url} target="_blank" rel="noreferrer"
               className="inline-flex h-10 items-center gap-2 rounded-lg border border-line-strong bg-surface-3 px-4 text-sm font-medium text-ink hover:bg-line">
@@ -121,6 +127,17 @@ export function CompanyPage() {
           <dl className="divide-y divide-line/60 text-sm">
             <Row icon={<Phone className="size-4" />} label="Telefone">
               {c.phone ? <a href={`tel:${c.phone.replace(/[^\d+]/g, '')}`} className="hover:text-brand-strong">{c.phone}</a> : '—'}
+            </Row>
+            <Row icon={<MessageCircle className="size-4" />} label="WhatsApp">
+              {c.whatsapp ? (
+                <button type="button" onClick={() => setWhatsappOpen(true)} className="text-brand-strong hover:underline">
+                  {formatBrPhone(c.whatsapp)}
+                </button>
+              ) : (
+                <button type="button" onClick={() => setWhatsappOpen(true)} className="text-xs text-ink-3 hover:text-brand-strong">
+                  Informar e abrir conversa
+                </button>
+              )}
             </Row>
             <Row icon={<MapPin className="size-4" />} label="Endereço">{address || '—'}</Row>
             <Row icon={<Star className="size-4" />} label="Google">
@@ -185,6 +202,22 @@ export function CompanyPage() {
           )}
         </Card>
       </div>
+      {whatsappOpen && (
+        <WhatsappModal
+          target={{
+            companyId: c.id,
+            companyName: c.name,
+            city: c.city,
+            neighborhood: c.neighborhood,
+            phone: c.phone,
+            whatsapp: c.whatsapp,
+            googleRating: c.google_rating === null ? null : Number(c.google_rating),
+            googleReviewsCount: c.google_reviews_count,
+            siteSlug: sites.data?.[0]?.slug ?? null,
+          }}
+          onClose={() => setWhatsappOpen(false)}
+        />
+      )}
     </div>
   )
 }

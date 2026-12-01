@@ -1,8 +1,10 @@
 import { layoutById, renderSite, validateDoc } from '@lynus/site-kit'
-import { LayoutTemplate, Trash2 } from 'lucide-react'
+import { LayoutTemplate, MessageCircle, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { Alert, Badge, Button, Card, EmptyState, Spinner } from '@/components/ui'
+import { WhatsappModal } from '@/features/outreach/WhatsappModal'
+import type { WhatsappTarget } from '@/features/outreach/whatsapp'
 import { toUserMessage } from '@/lib/errors'
 import { useCurrentOrg, useOrg } from '@/providers/OrgProvider'
 import { SITE_STATUS, useDeleteSite, useSites } from './api'
@@ -14,6 +16,7 @@ export function SitesPage() {
   const canDelete = can('manage_org')
   const del = useDeleteSite(organization.id)
   const [confirming, setConfirming] = useState<string | null>(null)
+  const [waTarget, setWaTarget] = useState<WhatsappTarget | null>(null)
 
   return (
     <div className="animate-fade-up space-y-6">
@@ -57,6 +60,28 @@ export function SitesPage() {
                   </Link>
                   <div className="flex shrink-0 items-center gap-1.5">
                     <Badge tone={st.tone}>{st.label}</Badge>
+                    {s.company && (
+                      <button
+                        onClick={() =>
+                          setWaTarget({
+                            companyId: s.company!.id,
+                            companyName: s.company!.name,
+                            city: s.company!.city,
+                            neighborhood: s.company!.neighborhood,
+                            phone: s.company!.phone,
+                            whatsapp: s.company!.whatsapp,
+                            googleRating: s.company!.google_rating === null ? null : Number(s.company!.google_rating),
+                            googleReviewsCount: s.company!.google_reviews_count,
+                            siteSlug: s.slug,
+                          })
+                        }
+                        title="Enviar mensagem no WhatsApp do cliente"
+                        aria-label={`Enviar WhatsApp para ${s.name}`}
+                        className="rounded-md p-1.5 text-brand-strong hover:bg-brand-soft"
+                      >
+                        <MessageCircle className="size-4" />
+                      </button>
+                    )}
                     {canDelete && confirming !== s.id && (
                       <button
                         onClick={() => setConfirming(s.id)}
@@ -85,6 +110,7 @@ export function SitesPage() {
           })}
         </div>
       )}
+      {waTarget && <WhatsappModal target={waTarget} onClose={() => setWaTarget(null)} />}
     </div>
   )
 }

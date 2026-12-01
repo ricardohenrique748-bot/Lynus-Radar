@@ -98,7 +98,7 @@ export function useSites(orgId: string) {
     queryFn: async () => {
       const { data, error } = await getSupabase()
         .from('generated_sites')
-        .select('id, name, slug, status, updated_at, company_id, current:site_versions!generated_sites_current_version_fk(version_number, snapshot)')
+        .select('id, name, slug, status, updated_at, company_id, company:companies(id, name, city, neighborhood, phone, whatsapp, google_rating, google_reviews_count), current:site_versions!generated_sites_current_version_fk(version_number, snapshot)')
         .eq('organization_id', orgId)
         .neq('status', 'archived')
         .order('updated_at', { ascending: false })

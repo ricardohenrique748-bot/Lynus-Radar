@@ -1,9 +1,10 @@
 import { LAYOUTS, layoutById, normalizeLayoutId, renderSite } from '@lynus/site-kit'
 import { clsx } from 'clsx'
-import { ArrowLeft, Check, Download, Monitor, Shuffle, Smartphone, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, Download, MessageCircle, Monitor, Shuffle, Smartphone, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Alert, Badge, Button, EmptyState, Spinner } from '@/components/ui'
+import { WhatsappModal } from '@/features/outreach/WhatsappModal'
 import { toUserMessage } from '@/lib/errors'
 import { useCurrentOrg, useOrg } from '@/providers/OrgProvider'
 import { buildDoc, layoutCounts, SITE_STATUS, takeLayout, useDeleteSite, useSaveVersion, useSite, useSiteStatus } from './api'
@@ -20,6 +21,7 @@ export function SiteEditorPage() {
   const del = useDeleteSite(organization.id)
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop')
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [whatsappOpen, setWhatsappOpen] = useState(false)
   const [msg, setMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null)
   const html = useMemo(() => (data?.doc ? renderSite(data.doc) : ''), [data?.doc])
 
@@ -109,6 +111,11 @@ export function SiteEditorPage() {
               ))}
             </select>
           )}
+          {company && (
+            <Button size="sm" variant="secondary" icon={<MessageCircle className="size-4 text-brand-strong" />} onClick={() => setWhatsappOpen(true)}>
+              WhatsApp
+            </Button>
+          )}
           <Button size="sm" variant="ghost" icon={<Download className="size-4" />} onClick={download}>Baixar HTML</Button>
           {editable && (
             <Button size="sm" variant="ghost" icon={<Shuffle className="size-4" />} loading={save.isPending} disabled={!company}
@@ -156,6 +163,24 @@ export function SiteEditorPage() {
           />
         </div>
       </div>
+
+      {whatsappOpen && company && (
+        <WhatsappModal
+          target={{
+            companyId: company.id,
+            companyName: company.name,
+            city: company.city,
+            neighborhood: company.neighborhood,
+            phone: company.phone,
+            whatsapp: company.whatsapp,
+            googleRating: company.google_rating === null ? null : Number(company.google_rating),
+            googleReviewsCount: company.google_reviews_count,
+            siteSlug: site.slug,
+          }}
+          onDownloadHtml={download}
+          onClose={() => setWhatsappOpen(false)}
+        />
+      )}
     </div>
   )
 }
