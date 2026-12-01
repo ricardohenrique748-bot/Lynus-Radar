@@ -2,6 +2,7 @@ import { clsx } from 'clsx'
 import { Check, Copy, Download, ExternalLink, History, MessageCircle, Send, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Alert, Badge, Button } from '@/components/ui'
+import { isLocalPreviewUrl, publicPreviewUrl } from '@/lib/env'
 import { toUserMessage } from '@/lib/errors'
 import { useCurrentOrg, useOrg } from '@/providers/OrgProvider'
 import {
@@ -28,14 +29,16 @@ export function WhatsappModal({ target, onClose, onDownloadHtml }: WhatsappModal
   const canWrite = can('write')
 
   const initialPhone = formatBrPhone(target.whatsapp || target.phone || '')
+  const initialPreview = target.siteSlug ? publicPreviewUrl(target.siteSlug) : ''
   const [phoneInput, setPhoneInput] = useState(initialPhone)
-  const [previewUrl, setPreviewUrl] = useState('')
+  const [previewUrl, setPreviewUrl] = useState(initialPreview)
   const [template, setTemplate] = useState<WhatsappTemplateId>('preview')
-  const [body, setBody] = useState(() => buildWhatsappMessage(target, 'preview'))
+  const [body, setBody] = useState(() => buildWhatsappMessage(target, 'preview', initialPreview))
   const [dirtyBody, setDirtyBody] = useState(false)
   const [saveOnCompany, setSaveOnCompany] = useState(!target.whatsapp)
   const [copied, setCopied] = useState(false)
   const [sentUrl, setSentUrl] = useState<string | null>(null)
+  const localUrlWarning = useMemo(() => (previewUrl.trim() ? isLocalPreviewUrl(previewUrl.trim()) : false), [previewUrl])
 
   const parsed = useMemo(() => parseWhatsappPhone(phoneInput), [phoneInput])
   const waUrl = useMemo(() => (parsed ? buildWaMeUrl(parsed.digits, body) : null), [parsed, body])
@@ -182,30 +185,47 @@ export function WhatsappModal({ target, onClose, onDownloadHtml }: WhatsappModal
             )}
           </div>
 
-          {/* Link opcional da prévia */}
+          {/* Link da prévia */}
           <div>
             <div className="flex items-center justify-between gap-2">
               <label htmlFor="wa-preview-url" className="text-xs font-medium text-ink-2">
-                Link da prévia do site <span className="font-normal text-ink-3">(opcional)</span>
+                Link público da prévia <span className="font-normal text-ink-3">(celular e computador)</span>
               </label>
-              {onDownloadHtml && (
-                <button
-                  type="button"
-                  onClick={onDownloadHtml}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-strong hover:underline"
-                >
-                  <Download className="size-3" /> Baixar HTML para anexar
-                </button>
-              )}
+              <div className="flex items-center gap-3">
+                {previewUrl.trim() && (
+                  <a
+                    href={previewUrl.trim()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-2 hover:text-ink"
+                  >
+                    Testar link <ExternalLink className="size-3" />
+                  </a>
+                )}
+                {onDownloadHtml && (
+                  <button
+                    type="button"
+                    onClick={onDownloadHtml}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-strong hover:underline"
+                  >
+                    <Download className="size-3" /> Baixar HTML
+                  </button>
+                )}
+              </div>
             </div>
             <input
               id="wa-preview-url"
               type="url"
               value={previewUrl}
               onChange={(e) => setPreviewUrl(e.target.value)}
-              placeholder="https://previa.seudominio.com.br/empresa"
+              placeholder="https://seu-painel.vercel.app/p/empresa"
               className="mt-1.5 h-10 w-full rounded-lg border border-line-strong bg-surface-2 px-3 text-sm text-ink placeholder:text-ink-3 focus:border-brand focus:outline-none"
             />
+            {localUrlWarning && (
+              <p className="mt-1.5 text-[11px] leading-relaxed text-warning">
+                Você está em <code className="rounded bg-surface-3 px-1 py-0.5">localhost</code> — este link só abre neste computador. Para o cliente abrir no celular, publique o painel (Vercel/Netlify/Cloudflare Pages) ou configure <code className="rounded bg-surface-3 px-1 py-0.5">VITE_PUBLIC_PREVIEW_URL</code>.
+              </p>
+            )}
           </div>
 
           {/* Modelos */}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { dashboardMetricsSchema } from '@/features/dashboard/metrics'
 import { safeNext } from '@/routes/guards'
-import { parseEnv } from '../env'
+import { isLocalPreviewUrl, parseEnv, publicPreviewUrl } from '../env'
 import { toUserMessage } from '../errors'
 import { formatBRL, formatMonthKey, initials, ORG_SLUG_RE, slugify } from '../format'
 
@@ -42,6 +42,13 @@ describe('env', () => {
     expect(parseEnv({}).ok).toBe(false)
     expect(parseEnv({ VITE_SUPABASE_URL: 'https://SEU-PROJETO.supabase.co', VITE_SUPABASE_ANON_KEY: 'x'.repeat(40) }).ok).toBe(false)
     expect(parseEnv({ VITE_SUPABASE_URL: 'https://abc.supabase.co', VITE_SUPABASE_ANON_KEY: 'x'.repeat(40) }).ok).toBe(true)
+    expect(parseEnv({ VITE_SUPABASE_URL: 'https://abc.supabase.co', VITE_SUPABASE_ANON_KEY: 'x'.repeat(40), VITE_PUBLIC_PREVIEW_URL: 'https://app.lynus.com.br' }).ok).toBe(true)
+  })
+  it('monta e identifica links públicos x localhost', () => {
+    expect(publicPreviewUrl('cirp-clinicas', 'https://app.lynus.com.br/')).toBe('https://app.lynus.com.br/p/cirp-clinicas')
+    expect(isLocalPreviewUrl('http://localhost:5173/p/cirp')).toBe(true)
+    expect(isLocalPreviewUrl('http://127.0.0.1:5173/p/cirp')).toBe(true)
+    expect(isLocalPreviewUrl('https://app.lynus.com.br/p/cirp')).toBe(false)
   })
 })
 

@@ -1015,6 +1015,11 @@ isOneToOne: false
               "accepted": boolean,"email": string,"expired": boolean,"organization_name": string,"role": Database["public"]['Enums']["org_role"]
             }[]
                            },
+"get_public_site_preview":
+{ Args: { "p_slug": string }; Returns: {
+              "name": string,"slug": string,"snapshot": Json,"status": Database["public"]['Enums']["site_status"]
+            }[]
+                           },
 "has_org_role":
 { Args: { "org": string,"roles": (Database["public"]['Enums']["org_role"])[] }; Returns: boolean
                            },

@@ -27,6 +27,10 @@ const router = createBrowserRouter([
   { path: '/redefinir-senha', element: <ResetPasswordPage /> },
   { path: '/convite/:token', element: <AcceptInvitationPage /> },
   {
+    path: '/p/:slug',
+    lazy: () => import('@/features/sites/PublicPreviewPage').then((m) => ({ Component: m.PublicPreviewPage })),
+  },
+  {
     element: <RequireAuth />,
     children: [
       { path: '/organizacao/nova', element: <CreateOrganizationPage /> },

@@ -1,10 +1,11 @@
 import { LAYOUTS, layoutById, normalizeLayoutId, renderSite } from '@lynus/site-kit'
 import { clsx } from 'clsx'
-import { ArrowLeft, Check, Download, MessageCircle, Monitor, Shuffle, Smartphone, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, Download, ExternalLink, Link2, MessageCircle, Monitor, Shuffle, Smartphone, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Alert, Badge, Button, EmptyState, Spinner } from '@/components/ui'
 import { WhatsappModal } from '@/features/outreach/WhatsappModal'
+import { publicPreviewUrl } from '@/lib/env'
 import { toUserMessage } from '@/lib/errors'
 import { useCurrentOrg, useOrg } from '@/providers/OrgProvider'
 import { buildDoc, layoutCounts, SITE_STATUS, takeLayout, useDeleteSite, useSaveVersion, useSite, useSiteStatus } from './api'
@@ -22,6 +23,7 @@ export function SiteEditorPage() {
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [whatsappOpen, setWhatsappOpen] = useState(false)
+  const [copiedLink, setCopiedLink] = useState(false)
   const [msg, setMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null)
   const html = useMemo(() => (data?.doc ? renderSite(data.doc) : ''), [data?.doc])
 
@@ -41,6 +43,17 @@ export function SiteEditorPage() {
   const editable = can('write') && site.status !== 'archived'
   const currentLayoutId = normalizeLayoutId(data.doc.theme.layout)
   const currentLayout = layoutById(currentLayoutId)
+  const previewLink = publicPreviewUrl(site.slug)
+
+  async function copyPreviewLink() {
+    try {
+      await navigator.clipboard.writeText(previewLink)
+      setCopiedLink(true)
+      setTimeout(() => setCopiedLink(false), 1800)
+    } catch {
+      setMsg({ tone: 'danger', text: 'Não foi possível copiar o link automaticamente.' })
+    }
+  }
 
   async function applyLayout(layout: string) {
     if (!company) return
@@ -116,6 +129,18 @@ export function SiteEditorPage() {
               WhatsApp
             </Button>
           )}
+          <Button size="sm" variant="ghost" icon={copiedLink ? <Check className="size-4 text-brand-strong" /> : <Link2 className="size-4" />} onClick={() => void copyPreviewLink()} title={previewLink}>
+            {copiedLink ? 'Link copiado' : 'Copiar link'}
+          </Button>
+          <a
+            href={`/p/${encodeURIComponent(site.slug)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Abrir link público da prévia em nova aba"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-ink-2 hover:bg-surface-2 hover:text-ink"
+          >
+            <ExternalLink className="size-3.5" /> Prévia
+          </a>
           <Button size="sm" variant="ghost" icon={<Download className="size-4" />} onClick={download}>Baixar HTML</Button>
           {editable && (
             <Button size="sm" variant="ghost" icon={<Shuffle className="size-4" />} loading={save.isPending} disabled={!company}
