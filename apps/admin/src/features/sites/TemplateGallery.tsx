@@ -1,13 +1,35 @@
-import { LAYOUTS, STYLES, TEMPLATES, layoutById, styleById } from '@lynus/site-kit'
+import { LAYOUTS, PRESETS, STYLES, TEMPLATES, layoutById, presetFor, styleById } from '@lynus/site-kit'
 import { clsx } from 'clsx'
 import { Check, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Button, Input, Spinner } from '@/components/ui'
 
+/** Palavras que levam a cada segmento na busca (sem acento, minúsculas). */
+const SEGMENT_WORDS: Record<string, string[]> = {
+  clinicas: ['clinica', 'consultorio', 'saude', 'medico', 'medica', 'dentista', 'odonto', 'fisio', 'psico', 'nutri', 'laboratorio', 'veterinari'],
+  barbearias: ['barbearia', 'barbeiro', 'barba', 'cabelo masculino'],
+  saloes: ['salao', 'beleza', 'estetica', 'cabeleireir', 'manicure', 'unha', 'sobrancelha', 'maquiagem', 'spa'],
+  restaurantes: ['restaurante', 'comida', 'lanche', 'lanchonete', 'pizza', 'hamburg', 'padaria', 'cafe', 'bar', 'acai', 'doceria', 'marmita', 'delivery'],
+  oficinas: ['oficina', 'mecanica', 'mecanico', 'carro', 'auto', 'moto', 'pneu', 'funilaria', 'borracharia', 'lava jato', 'autopeca'],
+  academias: ['academia', 'fitness', 'treino', 'crossfit', 'pilates', 'musculacao', 'personal'],
+  logistica: ['transporte', 'transportadora', 'logistica', 'frete', 'carga', 'entrega', 'mudanca', 'caminhao', 'motoboy', 'courier'],
+  generico: ['geral', 'negocio', 'loja', 'servico', 'empresa', 'comercio', 'escritorio', 'contabil', 'imobiliaria', 'construtora'],
+}
+
+const norm = (v: string) => v.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim()
+
+/** Segmentos cujo nome ou palavras-chave combinam com a busca. */
+function segmentsFor(term: string): string[] {
+  if (!term) return []
+  return PRESETS.filter((p) => norm(p.label).includes(term) || SEGMENT_WORDS[p.slug]?.some((w) => w.includes(term) || term.includes(w))).map((p) => p.slug)
+}
+
 /** Layouts de fundo escuro (a miniatura acompanha). */
 const DARK = new Set(['noturno', 'fluido', 'terminal'])
 
 interface TemplateGalleryProps {
+  /** Segmento do site (slug do modelo): já vem filtrado nele. */
+  currentPreset?: string | null
   currentLayout: string
   currentStyle: string | null
   /** Template sendo aplicado agora (mostra carregando no cartão). */
@@ -17,8 +39,10 @@ interface TemplateGalleryProps {
 }
 
 /** Galeria dos 336 templates (12 layouts × 28 estilos) com filtro por layout e busca. */
-export function TemplateGallery({ currentLayout, currentStyle, applying, onApply, onClose }: TemplateGalleryProps) {
+export function TemplateGallery({ currentPreset, currentLayout, currentStyle, applying, onApply, onClose }: TemplateGalleryProps) {
   const [layout, setLayout] = useState<string>('')
+  // "generico" serve para todos os layouts: abre sem filtro de segmento
+  const [segment, setSegment] = useState<string>(currentPreset && currentPreset !== 'generico' ? currentPreset : '')
   const [q, setQ] = useState('')
 
   useEffect(() => {
@@ -28,13 +52,22 @@ export function TemplateGallery({ currentLayout, currentStyle, applying, onApply
   }, [applying, onClose])
 
   const list = useMemo(() => {
-    const term = q.trim().toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[̀-ͯ]/g, '')
-    return TEMPLATES.filter(
+    const term = norm(q)
+    const bySearch = segmentsFor(term).filter((sl) => sl !== 'generico')
+    const segLayouts = segment ? presetFor(segment).layouts : null
+    const searchLayouts = new Set(bySearch.flatMap((sl) => presetFor(sl).layouts))
+    const filtered = TEMPLATES.filter(
       (t) =>
         (!layout || t.layout === layout) &&
-        (!term || t.label.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[̀-ͯ]/g, '').includes(term)),
+        (!segLayouts || segLayouts.includes(t.layout)) &&
+        (!term || norm(t.label).includes(term) || searchLayouts.has(t.layout)),
     )
-  }, [layout, q])
+    // dentro de um segmento, os layouts mais adequados vêm primeiro
+    const order = segLayouts ?? (bySearch.length ? presetFor(bySearch[0]).layouts : null)
+    return order ? [...filtered].sort((a, b) => order.indexOf(a.layout) - order.indexOf(b.layout)) : filtered
+  }, [layout, segment, q])
+
+  const searchSegments = segmentsFor(norm(q)).filter((sl) => sl !== 'generico')
 
   return (
     <div
@@ -62,21 +95,43 @@ export function TemplateGallery({ currentLayout, currentStyle, applying, onApply
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative w-full sm:w-64">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar estilo ou layout…" aria-label="Buscar template" className="pl-9" />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar: mecânica, frete, Oceano…" aria-label="Buscar template" className="pl-9" />
             </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-[11px] font-medium uppercase tracking-wider text-ink-3">Segmento</span>
+            <Chip on={!segment} onClick={() => setSegment('')}>Todos</Chip>
+            {PRESETS.filter((p) => p.slug !== 'generico').map((p) => (
+              <Chip key={p.slug} on={segment === p.slug} onClick={() => setSegment(p.slug)}>
+                {p.slug === currentPreset ? `${p.label} (deste site)` : p.label}
+              </Chip>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-[11px] font-medium uppercase tracking-wider text-ink-3">Estrutura</span>
             <div className="flex flex-wrap gap-1.5">
-              <Chip on={!layout} onClick={() => setLayout('')}>Todos</Chip>
+              <Chip on={!layout} onClick={() => setLayout('')}>Todas</Chip>
               {LAYOUTS.map((l) => (
                 <Chip key={l.id} on={layout === l.id} onClick={() => setLayout(l.id)} title={l.description}>{l.label}</Chip>
               ))}
             </div>
           </div>
           {layout && <p className="text-xs text-ink-3">{layoutById(layout).description}.</p>}
+          {searchSegments.length > 0 && (
+            <p className="text-xs text-ink-3">
+              Mostrando estruturas indicadas para: {searchSegments.map((sl) => presetFor(sl).label).join(', ')}.
+            </p>
+          )}
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 sm:p-5">
           {list.length === 0 ? (
-            <p className="py-16 text-center text-sm text-ink-3">Nenhum template encontrado.</p>
+            <div className="py-16 text-center text-sm text-ink-3">
+              Nenhum template encontrado.{' '}
+              {(segment || layout || q) && (
+                <button className="text-brand-strong hover:underline" onClick={() => { setSegment(''); setLayout(''); setQ('') }}>Limpar filtros</button>
+              )}
+            </div>
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
               {list.map((t) => {
