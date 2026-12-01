@@ -171,7 +171,9 @@ export function generateSite(company: CompanyInput, opts: GenerateOptions): Site
       // segmento escolhido manda: o tipo do Google só vale quando o modelo veio da detecção automática
       motif: segment
         ? detectMotif(`${segment} ${company.name}`, null, preset.slug)
-        : detectMotif(company.name, opts.nicheChosen ? null : company.google_primary_type, preset.slug),
+        : opts.nicheChosen && preset.slug !== 'generico'
+          ? detectMotif(null, null, preset.slug) // segmento escolhido manda nas fotos e ícones, não o nome
+          : detectMotif(company.name, opts.nicheChosen ? null : company.google_primary_type, preset.slug),
       ...(segment ? { segment } : {}),
       ...(segment || opts.nicheChosen ? { presetLocked: true } : {}),
     },

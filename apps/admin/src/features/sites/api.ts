@@ -19,7 +19,7 @@ export const SITE_STATUS: Record<Tables<'generated_sites'>['status'], { label: s
 const COMPANY_FIELDS =
   'id, name, neighborhood, city, state, street, number, postal_code, phone, whatsapp, instagram_url, facebook_url, google_rating, google_reviews_count, google_maps_url, google_primary_type, niche:niches(slug)'
 
-type CompanyForSite = CompanyInput & { id: string; google_primary_type: string | null; niche: { slug: string } | null }
+export type CompanyForSite = CompanyInput & { id: string; google_primary_type: string | null; niche: { slug: string } | null }
 
 /** Nicho da empresa; sem nicho (busca por termo livre), tenta pelo tipo principal do Google. */
 async function nicheSlugFor(company: CompanyForSite): Promise<string | null> {
@@ -64,6 +64,20 @@ export async function buildDoc(
 ): Promise<SiteDoc> {
   const { presetSlug: _p, ...g } = await generateOptsFor(company, opts.segment ?? null)
   return generateSite(toInput(company), { ...g, seed: opts.seed, layout: opts.layout, style: opts.style })
+}
+
+/** Semente fixa da galeria: a miniatura e o site aplicado saem idênticos. */
+export const TEMPLATE_SEED = 'galeria'
+
+/** Site de um template para um segmento já definido (síncrono: usado nas miniaturas e ao aplicar). */
+export function templateDoc(
+  company: CompanyForSite,
+  t: { layout: string; style: string | null; segment: Exclude<SegmentChoice, null> },
+): SiteDoc {
+  const base = { layout: t.layout, style: t.style, seed: TEMPLATE_SEED }
+  return 'custom' in t.segment
+    ? generateSite(toInput(company), { ...base, nicheSlug: null, segment: t.segment.custom })
+    : generateSite(toInput(company), { ...base, nicheSlug: t.segment.preset, nicheChosen: true })
 }
 
 /** Modelo que seria usado automaticamente para a empresa (sugestão inicial na escolha do segmento). */

@@ -13,6 +13,7 @@ import {
   layoutCounts,
   segmentLabel,
   segmentOfDoc,
+  templateDoc,
   SITE_STATUS,
   takeLayout,
   useDeleteSite,
@@ -75,14 +76,15 @@ export function SiteEditorPage() {
     }
   }
 
-  async function applyTemplate(layout: string, style: string | null) {
+  async function applyTemplate(t: { layout: string; style: string | null; segment: Exclude<SegmentChoice, null> }) {
     if (!company) return
     setMsg(null)
-    setApplying(style ? `${layout}:${style}` : `${layout}:`)
-    const label = templateLabel(layout, style)
+    setApplying(`${t.layout}:${t.style ?? ''}`)
+    const label = `${templateLabel(t.layout, t.style)} (${segmentLabel(t.segment)})`
     try {
       await save.mutateAsync({
-        doc: await buildDoc(company, { seed: String(Date.now()), layout, style, segment }),
+        // mesma semente da miniatura: o site aplicado é igual ao que foi visto na galeria
+        doc: t.style ? templateDoc(company, { layout: t.layout, style: t.style, segment: t.segment }) : await buildDoc(company, { seed: String(Date.now()), layout: t.layout, segment: t.segment }),
         note: `Template aplicado: ${label}`,
       })
       setGalleryOpen(false)
@@ -237,10 +239,12 @@ export function SiteEditorPage() {
 
       {galleryOpen && company && (
         <TemplateGallery
+          company={company}
+          siteSegment={segment ?? { preset: data.doc.theme.preset }}
           currentLayout={currentLayoutId}
           currentStyle={currentStyle}
           applying={applying}
-          onApply={(layout, style) => void applyTemplate(layout, style)}
+          onApply={(t) => void applyTemplate(t)}
           onClose={() => setGalleryOpen(false)}
         />
       )}

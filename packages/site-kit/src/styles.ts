@@ -78,3 +78,20 @@ export function templateLabel(layout: string | null | undefined, style: string |
   const s = styleById(style)
   return s ? `${layoutById(layout).label} · ${s.label}` : layoutById(layout).label
 }
+
+/** Estilos que combinam com cada segmento (em ordem de afinidade). Segmento sem lista usa todos. */
+const STYLE_AFFINITY: Record<string, string[]> = {
+  clinicas: ['oceano', 'petroleo', 'menta', 'jade', 'esmeralda', 'royal', 'turquesa', 'cobalto', 'lavanda', 'floresta'],
+  barbearias: ['grafite', 'chumbo', 'noite', 'marinho', 'cobre', 'vinho', 'carmim', 'areia', 'oliva', 'floresta'],
+  saloes: ['rosa-antigo', 'lavanda', 'ameixa', 'magenta', 'coral', 'terracota', 'areia', 'vinho', 'menta', 'jade'],
+  restaurantes: ['terracota', 'vinho', 'mostarda', 'solar', 'cereja', 'carmim', 'oliva', 'cobre', 'floresta', 'areia'],
+  oficinas: ['grafite', 'chumbo', 'cobalto', 'marinho', 'carmim', 'solar', 'cobre', 'noite', 'royal', 'petroleo'],
+  academias: ['cereja', 'solar', 'noite', 'indigo', 'magenta', 'cobalto', 'grafite', 'carmim', 'jade', 'coral'],
+  logistica: ['marinho', 'cobalto', 'royal', 'solar', 'grafite', 'chumbo', 'petroleo', 'esmeralda', 'oceano', 'noite'],
+}
+
+/** Estilos indicados para o segmento (slug do modelo). */
+export function stylesFor(presetSlug: string | null | undefined): SiteStyle[] {
+  const ids = presetSlug ? STYLE_AFFINITY[presetSlug] : undefined
+  return ids ? ids.map((id) => styleById(id)!).filter(Boolean) : STYLES
+}

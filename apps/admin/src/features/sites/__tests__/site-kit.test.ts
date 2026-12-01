@@ -98,6 +98,12 @@ describe('site-kit — gerador', () => {
     expect(doc.theme.motif).toBe('logistics')
   })
 
+  it('segmento escolhido define fotos e ícones mesmo que o nome indique outro ramo', () => {
+    const doc = generateSite({ ...company, name: 'Auto Mecânica JF' }, { nicheSlug: 'restaurantes', nicheChosen: true })
+    expect(doc.theme.motif).toBe('food')
+    expect(generateSite({ ...company, name: 'Auto Mecânica JF' }, { nicheSlug: 'oficinas' }).theme.motif).toBe('auto')
+  })
+
   it('segmento escrito à mão usa textos neutros citando o segmento', () => {
     const doc = generateSite(company, { nicheSlug: 'oficinas', segment: '  Pet shop  ' })
     expect(doc.theme.segment).toBe('Pet shop')

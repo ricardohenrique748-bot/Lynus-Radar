@@ -1,48 +1,57 @@
-import { LAYOUTS, PRESETS, STYLES, TEMPLATES, layoutById, presetFor, styleById } from '@lynus/site-kit'
+import { PRESETS, STYLES, TEMPLATES, layoutById, presetFor, renderSite, stylesFor, type SiteStyle } from '@lynus/site-kit'
 import { clsx } from 'clsx'
-import { Check, Search, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { AlertTriangle, Check, Search, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button, Input, Spinner } from '@/components/ui'
+import { templateDoc, type CompanyForSite, type SegmentChoice } from './api'
+
+type Segment = Exclude<SegmentChoice, null>
 
 /** Palavras que levam a cada segmento na busca (sem acento, minúsculas). */
 const SEGMENT_WORDS: Record<string, string[]> = {
   clinicas: ['clinica', 'consultorio', 'saude', 'medico', 'medica', 'dentista', 'odonto', 'fisio', 'psico', 'nutri', 'laboratorio', 'veterinari'],
-  barbearias: ['barbearia', 'barbeiro', 'barba', 'cabelo masculino'],
-  saloes: ['salao', 'beleza', 'estetica', 'cabeleireir', 'manicure', 'unha', 'sobrancelha', 'maquiagem', 'spa'],
-  restaurantes: ['restaurante', 'comida', 'lanche', 'lanchonete', 'pizza', 'hamburg', 'padaria', 'cafe', 'bar', 'acai', 'doceria', 'marmita', 'delivery'],
+  barbearias: ['barbearia', 'barbeiro', 'barba'],
+  saloes: ['salao', 'beleza', 'estetica', 'cabeleireir', 'manicure', 'unha', 'sobrancelha', 'maquiagem'],
+  restaurantes: ['restaurante', 'comida', 'lanche', 'lanchonete', 'pizza', 'hamburg', 'padaria', 'cafe', 'acai', 'doceria', 'marmita', 'delivery'],
   oficinas: ['oficina', 'mecanica', 'mecanico', 'carro', 'auto', 'moto', 'pneu', 'funilaria', 'borracharia', 'lava jato', 'autopeca'],
   academias: ['academia', 'fitness', 'treino', 'crossfit', 'pilates', 'musculacao', 'personal'],
-  logistica: ['transporte', 'transportadora', 'logistica', 'frete', 'carga', 'entrega', 'mudanca', 'caminhao', 'motoboy', 'courier'],
-  generico: ['geral', 'negocio', 'loja', 'servico', 'empresa', 'comercio', 'escritorio', 'contabil', 'imobiliaria', 'construtora'],
+  logistica: ['transporte', 'transportadora', 'logistica', 'frete', 'carga', 'entrega', 'mudanca', 'caminhao', 'motoboy'],
+  generico: ['geral', 'negocio', 'loja', 'comercio', 'escritorio', 'contabil', 'imobiliaria', 'construtora'],
 }
 
-const norm = (v: string) => v.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim()
+const norm = (v: string) => v.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[̀-ͯ]/g, '').trim()
 
-/** Segmentos cujo nome ou palavras-chave combinam com a busca. */
-function segmentsFor(term: string): string[] {
-  if (!term) return []
-  return PRESETS.filter((p) => norm(p.label).includes(term) || SEGMENT_WORDS[p.slug]?.some((w) => w.includes(term) || term.includes(w))).map((p) => p.slug)
+function segmentFromSearch(term: string): string | null {
+  if (term.length < 3) return null
+  const hit = PRESETS.find(
+    (p) => norm(p.label).includes(term) || SEGMENT_WORDS[p.slug]?.some((w) => w.includes(term) || (w.length >= 4 && term.includes(w))),
+  )
+  return hit?.slug ?? null
 }
 
-/** Layouts de fundo escuro (a miniatura acompanha). */
-const DARK = new Set(['noturno', 'fluido', 'terminal'])
+const segKey = (s: Segment) => ('custom' in s ? 'custom' : s.preset)
 
 interface TemplateGalleryProps {
-  /** Segmento do site (slug do modelo): já vem filtrado nele. */
-  currentPreset?: string | null
+  company: CompanyForSite
+  /** Segmento atual do site: a galeria abre nele. */
+  siteSegment: Segment
   currentLayout: string
   currentStyle: string | null
   /** Template sendo aplicado agora (mostra carregando no cartão). */
   applying: string | null
-  onApply: (layout: string, style: string | null) => void
+  onApply: (t: { layout: string; style: string | null; segment: Segment }) => void
   onClose: () => void
 }
 
-/** Galeria dos 336 templates (12 layouts × 28 estilos) com filtro por layout e busca. */
-export function TemplateGallery({ currentPreset, currentLayout, currentStyle, applying, onApply, onClose }: TemplateGalleryProps) {
-  const [layout, setLayout] = useState<string>('')
-  // "generico" serve para todos os layouts: abre sem filtro de segmento
-  const [segment, setSegment] = useState<string>(currentPreset && currentPreset !== 'generico' ? currentPreset : '')
+/**
+ * Galeria de templates por segmento: cada cartão é o site de verdade (textos, fotos e ícones
+ * do segmento, na estrutura e no estilo do template). O site aplicado sai igual à miniatura.
+ */
+export function TemplateGallery({ company, siteSegment, currentLayout, currentStyle, applying, onApply, onClose }: TemplateGalleryProps) {
+  const siteKey = segKey(siteSegment)
+  const [seg, setSeg] = useState<string>(siteKey)
+  const [layout, setLayout] = useState('')
+  const [allStyles, setAllStyles] = useState(false)
   const [q, setQ] = useState('')
 
   useEffect(() => {
@@ -51,23 +60,37 @@ export function TemplateGallery({ currentPreset, currentLayout, currentStyle, ap
     return () => window.removeEventListener('keydown', onKey)
   }, [applying, onClose])
 
-  const list = useMemo(() => {
-    const term = norm(q)
-    const bySearch = segmentsFor(term).filter((sl) => sl !== 'generico')
-    const segLayouts = segment ? presetFor(segment).layouts : null
-    const searchLayouts = new Set(bySearch.flatMap((sl) => presetFor(sl).layouts))
-    const filtered = TEMPLATES.filter(
-      (t) =>
-        (!layout || t.layout === layout) &&
-        (!segLayouts || segLayouts.includes(t.layout)) &&
-        (!term || norm(t.label).includes(term) || searchLayouts.has(t.layout)),
-    )
-    // dentro de um segmento, os layouts mais adequados vêm primeiro
-    const order = segLayouts ?? (bySearch.length ? presetFor(bySearch[0]).layouts : null)
-    return order ? [...filtered].sort((a, b) => order.indexOf(a.layout) - order.indexOf(b.layout)) : filtered
-  }, [layout, segment, q])
+  // digitar um ramo ("mecânica", "frete"…) leva direto ao segmento
+  const term = norm(q)
+  const searchSeg = segmentFromSearch(term)
+  useEffect(() => {
+    if (searchSeg) {
+      setSeg(searchSeg)
+      setLayout('')
+    }
+  }, [searchSeg])
 
-  const searchSegments = segmentsFor(norm(q)).filter((sl) => sl !== 'generico')
+  const segment: Segment = seg === siteKey ? siteSegment : { preset: seg }
+  const presetSlug = 'custom' in segment ? 'generico' : segment.preset
+  const segLabel = 'custom' in segment ? segment.custom : presetFor(presetSlug).label
+  const siteLabel = 'custom' in siteSegment ? siteSegment.custom : presetFor(siteSegment.preset).label
+  const segLayouts = presetFor(presetSlug).layouts
+  const styles: SiteStyle[] = allStyles ? STYLES : stylesFor(presetSlug)
+  const changesSegment = seg !== siteKey
+
+  const list = useMemo(() => {
+    const textTerm = searchSeg ? '' : term
+    const out: Array<{ id: string; layout: string; style: SiteStyle }> = []
+    // estilo por estilo, passando por todas as estruturas: a primeira linha já mostra variedade
+    for (const st of styles) {
+      for (const l of segLayouts) {
+        if (layout && l !== layout) continue
+        if (textTerm && !norm(`${layoutById(l).label} ${st.label}`).includes(textTerm)) continue
+        out.push({ id: `${l}:${st.id}`, layout: l, style: st })
+      }
+    }
+    return out
+  }, [styles, segLayouts, layout, term, searchSeg])
 
   return (
     <div
@@ -79,47 +102,46 @@ export function TemplateGallery({ currentPreset, currentLayout, currentStyle, ap
         if (e.target === e.currentTarget && !applying) onClose()
       }}
     >
-      <div className="flex max-h-[92dvh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
+      <div className="flex max-h-[94dvh] w-full max-w-7xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
         <div className="space-y-3 border-b border-line p-4 sm:p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h2 id="tpl-title" className="font-display text-lg font-semibold text-ink">Templates</h2>
+              <h2 id="tpl-title" className="font-display text-lg font-semibold text-ink">Templates · {segLabel}</h2>
               <p className="text-xs text-ink-3">
-                {TEMPLATES.length} templates: {LAYOUTS.length} estruturas × {STYLES.length} estilos. Clique para aplicar — a versão anterior fica no histórico.
+                Cada miniatura é o site pronto com os dados desta empresa. Clique para aplicar — a versão anterior fica no histórico.
               </p>
             </div>
             <button onClick={onClose} disabled={Boolean(applying)} aria-label="Fechar" className="rounded-md p-1 text-ink-3 hover:bg-surface-2 hover:text-ink">
               <X className="size-4" />
             </button>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-full sm:w-64">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar: mecânica, frete, Oceano…" aria-label="Buscar template" className="pl-9" />
-            </div>
+
+          <div className="relative w-full sm:w-80">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar: mecânica, frete, pizza, Grafite…" aria-label="Buscar template" className="pl-9" />
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[11px] font-medium uppercase tracking-wider text-ink-3">Segmento</span>
-            <Chip on={!segment} onClick={() => setSegment('')}>Todos</Chip>
-            {PRESETS.filter((p) => p.slug !== 'generico').map((p) => (
-              <Chip key={p.slug} on={segment === p.slug} onClick={() => setSegment(p.slug)}>
-                {p.slug === currentPreset ? `${p.label} (deste site)` : p.label}
+
+          <Row label="Segmento">
+            {'custom' in siteSegment && (
+              <Chip on={seg === 'custom'} onClick={() => { setSeg('custom'); setLayout(''); setQ('') }}>{`${siteSegment.custom} (deste site)`}</Chip>
+            )}
+            {PRESETS.map((p) => (
+              <Chip key={p.slug} on={seg === p.slug} onClick={() => { setSeg(p.slug); setLayout(''); setQ('') }}>
+                {p.slug === siteKey ? `${p.label} (deste site)` : p.label}
               </Chip>
             ))}
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[11px] font-medium uppercase tracking-wider text-ink-3">Estrutura</span>
-            <div className="flex flex-wrap gap-1.5">
-              <Chip on={!layout} onClick={() => setLayout('')}>Todas</Chip>
-              {LAYOUTS.map((l) => (
-                <Chip key={l.id} on={layout === l.id} onClick={() => setLayout(l.id)} title={l.description}>{l.label}</Chip>
-              ))}
-            </div>
-          </div>
-          {layout && <p className="text-xs text-ink-3">{layoutById(layout).description}.</p>}
-          {searchSegments.length > 0 && (
-            <p className="text-xs text-ink-3">
-              Mostrando estruturas indicadas para: {searchSegments.map((sl) => presetFor(sl).label).join(', ')}.
+          </Row>
+          <Row label="Estrutura">
+            <Chip on={!layout} onClick={() => setLayout('')}>Todas</Chip>
+            {segLayouts.map((id) => (
+              <Chip key={id} on={layout === id} onClick={() => setLayout(id)} title={layoutById(id).description}>{layoutById(id).label}</Chip>
+            ))}
+          </Row>
+
+          {changesSegment && (
+            <p className="flex items-start gap-2 rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-xs text-ink-2">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-brand-strong" />
+              Este site é de “{siteLabel}”. Aplicar um template de “{segLabel}” troca também os textos, serviços, ícones e fotos para {segLabel}.
             </p>
           )}
         </div>
@@ -128,34 +150,35 @@ export function TemplateGallery({ currentPreset, currentLayout, currentStyle, ap
           {list.length === 0 ? (
             <div className="py-16 text-center text-sm text-ink-3">
               Nenhum template encontrado.{' '}
-              {(segment || layout || q) && (
-                <button className="text-brand-strong hover:underline" onClick={() => { setSegment(''); setLayout(''); setQ('') }}>Limpar filtros</button>
-              )}
+              <button className="text-brand-strong hover:underline" onClick={() => { setLayout(''); setQ('') }}>Limpar busca</button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {list.map((t) => {
-                const st = styleById(t.style)!
-                const isCurrent = t.layout === currentLayout && t.style === currentStyle
-                const busy = applying === t.id
-                const dark = DARK.has(t.layout)
+                const isCurrent = !changesSegment && t.layout === currentLayout && t.style.id === currentStyle
                 return (
                   <button
                     key={t.id}
                     disabled={Boolean(applying)}
-                    onClick={() => onApply(t.layout, t.style)}
+                    onClick={() => onApply({ layout: t.layout, style: t.style.id, segment })}
                     className={clsx(
                       'group overflow-hidden rounded-xl border text-left transition-all hover:-translate-y-0.5 hover:border-brand disabled:cursor-wait',
                       isCurrent ? 'border-brand ring-2 ring-brand/30' : 'border-line-strong',
                     )}
                   >
-                    <Mini layout={t.layout} dark={dark} primary={st.primary} accent={st.accent} />
-                    <div className="flex items-center justify-between gap-2 bg-surface-2 px-2.5 py-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-medium text-ink">{st.label}</p>
-                        <p className="truncate text-[10px] text-ink-3">{layoutById(t.layout).label}{st.heading ? ` · ${st.heading}` : ''}</p>
+                    <Thumb company={company} layout={t.layout} style={t.style.id} segment={segment} />
+                    <div className="flex items-center justify-between gap-2 bg-surface-2 px-3 py-2.5">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="flex shrink-0 overflow-hidden rounded-full border border-line-strong" aria-hidden="true">
+                          <i className="block size-3.5" style={{ background: t.style.primary }} />
+                          <i className="block size-3.5" style={{ background: t.style.accent }} />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-medium text-ink">{layoutById(t.layout).label} · {t.style.label}</p>
+                          <p className="truncate text-[10px] text-ink-3">{segLabel}</p>
+                        </div>
                       </div>
-                      {busy ? <Spinner className="size-3.5" /> : isCurrent ? <Check className="size-3.5 text-brand-strong" /> : null}
+                      {applying === t.id ? <Spinner className="size-3.5" /> : isCurrent ? <Check className="size-3.5 text-brand-strong" /> : null}
                     </div>
                   </button>
                 )
@@ -165,13 +188,30 @@ export function TemplateGallery({ currentPreset, currentLayout, currentStyle, ap
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3 sm:px-5">
-          <span className="text-xs text-ink-3">{list.length} de {TEMPLATES.length}</span>
-          <Button size="sm" variant="ghost" disabled={Boolean(applying)} onClick={() => onApply(currentLayout, null)}
-            title="Mantém o layout atual com as cores pensadas para o segmento">
-            Usar cores do segmento
+          <span className="text-xs text-ink-3">
+            {list.length} templates para {segLabel}
+            {' · '}
+            <button className="text-brand-strong hover:underline" onClick={() => setAllStyles((v) => !v)}>
+              {allStyles ? 'só as cores indicadas' : `ver todas as ${STYLES.length} cores`}
+            </button>
+            {' · '}
+            {TEMPLATES.length} no catálogo
+          </span>
+          <Button size="sm" variant="ghost" disabled={Boolean(applying)} onClick={() => onApply({ layout: currentLayout, style: null, segment: siteSegment })}
+            title="Mantém a estrutura atual com as cores originais do segmento">
+            Usar cores originais do segmento
           </Button>
         </div>
       </div>
+    </div>
+  )
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="mr-1 w-16 text-[11px] font-medium uppercase tracking-wider text-ink-3">{label}</span>
+      {children}
     </div>
   )
 }
@@ -189,43 +229,38 @@ function Chip({ on, onClick, title, children }: { on: boolean; onClick: () => vo
   )
 }
 
-/** Miniatura esquemática do layout nas cores do estilo (leve: sem iframe). */
-function Mini({ layout, dark, primary, accent }: { layout: string; dark: boolean; primary: string; accent: string }) {
-  const bg = dark ? '#0b0d12' : layout === 'manchete' ? '#f3efe6' : layout === 'galeria' ? '#fbfaf7' : '#f5f6f8'
-  const ink = dark ? 'rgba(255,255,255,.85)' : '#16181c'
-  const soft = dark ? 'rgba(255,255,255,.12)' : 'rgba(0,0,0,.08)'
-  const centered = layout === 'fluido' || layout === 'classico'
+/** Miniatura real do site: só monta quando aparece na tela (sem scripts, sem interação). */
+function Thumb({ company, layout, style, segment }: { company: CompanyForSite; layout: string; style: string; segment: Segment }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const io = new IntersectionObserver((e) => {
+      if (e.some((x) => x.isIntersecting)) setVisible(true)
+    }, { rootMargin: '200px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+  const segId = 'custom' in segment ? `c:${segment.custom}` : segment.preset
+  const html = useMemo(
+    () => (visible ? renderSite(templateDoc(company, { layout, style, segment })) : ''),
+    // segment é recriado a cada render; segId identifica o mesmo segmento
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [visible, company, layout, style, segId],
+  )
   return (
-    <div className="relative h-24 overflow-hidden" style={{ background: bg }} aria-hidden="true">
-      {layout === 'fluido' && <div className="absolute inset-0" style={{ background: `radial-gradient(circle at 30% 70%, ${primary}aa, transparent 55%), radial-gradient(circle at 75% 30%, ${accent}88, transparent 50%)` }} />}
-      {layout === 'manchete' && <div className="absolute inset-x-0 bottom-0 h-3" style={{ background: primary }} />}
-      {layout === 'galeria' && <div className="absolute inset-y-0 right-0 w-1/2" style={{ background: `linear-gradient(135deg, ${primary}, ${accent})` }} />}
-      <div className="absolute left-2 right-2 top-1.5 flex items-center justify-between">
-        <span className="h-1.5 w-8 rounded-full" style={{ background: ink, opacity: 0.7 }} />
-        <span className="h-2 w-6 rounded-full" style={{ background: primary }} />
-      </div>
-      <div className={clsx('absolute top-6 space-y-1', centered ? 'inset-x-6 flex flex-col items-center' : 'left-2.5 w-[52%]')}>
-        <span className="block h-1.5 w-10 rounded-full" style={{ background: accent }} />
-        <span className={clsx('block rounded-sm', layout === 'manchete' ? 'h-3 w-full' : 'h-2 w-[90%]')} style={{ background: ink }} />
-        <span className={clsx('block rounded-sm', layout === 'manchete' ? 'h-3 w-3/4' : 'h-2 w-2/3')} style={{ background: primary }} />
-        <span className="block h-1 w-3/4 rounded-full" style={{ background: soft }} />
-        <span className="mt-1 block h-2.5 w-9 rounded" style={{ background: primary }} />
-      </div>
-      {!centered && layout !== 'galeria' && (
-        <div
-          className="absolute bottom-2 right-2 top-6 w-[38%] rounded-md border"
-          style={{
-            borderColor: soft,
-            background:
-              layout === 'bento'
-                ? `linear-gradient(${primary} 0 0) 0 100%/48% 45% no-repeat, linear-gradient(${ink} 0 0) 100% 100%/48% 45% no-repeat, ${dark ? '#151821' : '#fff'}`
-                : layout === 'rota'
-                  ? `radial-gradient(circle at 20% 75%, ${primary} 0 4px, transparent 5px), radial-gradient(circle at 75% 30%, ${accent} 0 4px, transparent 5px), ${dark ? '#151821' : '#fff'}`
-                  : dark
-                    ? '#151821'
-                    : '#fff',
-          }}
+    <div ref={ref} className="relative h-44 overflow-hidden border-b border-line bg-surface-3">
+      {html ? (
+        <iframe
+          title="Prévia do template"
+          srcDoc={html}
+          sandbox=""
+          tabIndex={-1}
+          className="pointer-events-none absolute left-0 top-0 h-[500%] w-[500%] origin-top-left scale-[0.2] border-0"
         />
+      ) : (
+        <div className="grid h-full place-items-center"><Spinner className="size-4" /></div>
       )}
     </div>
   )
