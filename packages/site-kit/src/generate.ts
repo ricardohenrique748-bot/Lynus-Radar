@@ -41,7 +41,7 @@ export function fill(template: string, c: CompanyInput): string {
 export interface GenerateOptions {
   nicheSlug: string | null
   seed?: string
-  /** Layout desejado (ex.: o menos usado na organização). Sem isso, sorteia. */
+  /** Layout desejado (cada layout traz sua própria cena viva em Motion 14). */
   layout?: string
   /** Layouts a evitar no sorteio (ex.: o atual, em "Outra variação"). */
   avoidLayouts?: string[]
@@ -52,8 +52,14 @@ export function generateSite(company: CompanyInput, opts: GenerateOptions): Site
   const r = rng(`${company.name}|${opts.seed ?? ''}`)
   const f = (t: string) => fill(t, company)
   const paletteChoice = pick(r, preset.palettes)
-  const candidates = LAYOUTS.filter((l) => !opts.avoidLayouts?.includes(l.id))
-  const layout = opts.layout && LAYOUTS.some((l) => l.id === opts.layout) ? layoutById(opts.layout) : pick(r, candidates.length ? candidates : LAYOUTS)
+
+  const preferredPool = LAYOUTS.filter((l) => preset.layouts.includes(l.id))
+  const pool = (preferredPool.length ? preferredPool : LAYOUTS).filter((l) => !opts.avoidLayouts?.includes(l.id))
+  const fallbackPool = LAYOUTS.filter((l) => !opts.avoidLayouts?.includes(l.id))
+  const layout = opts.layout
+    ? layoutById(opts.layout)
+    : pick(r, pool.length ? pool : fallbackPool.length ? fallbackPool : LAYOUTS)
+
   const whatsapp = whatsappNumber(company.whatsapp) ?? whatsappNumber(company.phone)
   const address = formatAddress(company)
   const hasRating = company.google_rating !== null && (company.google_reviews_count ?? 0) > 0
@@ -66,7 +72,7 @@ export function generateSite(company: CompanyInput, opts: GenerateOptions): Site
     {
       id: id(),
       type: 'hero',
-      variant: pick(r, ['centered', 'split'] as const),
+      variant: 'split',
       visible: true,
       props: {
         eyebrow: f(pick(r, preset.eyebrows)),
@@ -75,7 +81,7 @@ export function generateSite(company: CompanyInput, opts: GenerateOptions): Site
         cta_label: preset.ctaLabel,
       },
     },
-    { id: id(), type: 'about', variant: 'default', visible: true, props: { title: 'Sobre nós', text: f(pick(r, preset.about)) } },
+    { id: id(), type: 'about', variant: 'default', visible: true, props: { title: 'Sobre', text: f(pick(r, preset.about)) } },
     {
       id: id(),
       type: 'services',
@@ -92,7 +98,7 @@ export function generateSite(company: CompanyInput, opts: GenerateOptions): Site
       type: 'differentials',
       variant: 'default',
       visible: true,
-      props: { title: 'Por que escolher a gente', items: preset.differentials.map((s) => ({ title: f(s.title), text: f(s.text) })) },
+      props: { title: 'Como trabalhamos', items: preset.differentials.map((s) => ({ title: f(s.title), text: f(s.text) })) },
     },
   ]
 
@@ -103,10 +109,10 @@ export function generateSite(company: CompanyInput, opts: GenerateOptions): Site
       variant: 'default',
       visible: true,
       props: {
-        title: 'Quem conhece, recomenda',
+        title: 'Avaliação dos clientes',
         rating: Number(company.google_rating),
         count: company.google_reviews_count ?? 0,
-        text: 'Avaliação real dos clientes no Google.',
+        text: 'Avaliações registradas diretamente no perfil do Google.',
         maps_url: company.google_maps_url,
       },
     })
@@ -118,7 +124,7 @@ export function generateSite(company: CompanyInput, opts: GenerateOptions): Site
       type: 'location',
       variant: company.street ? 'map' : 'simple',
       visible: true,
-      props: { title: 'Onde estamos', address, hours_note: 'Consulte os horários de atendimento pelo telefone ou WhatsApp.' },
+      props: { title: 'Endereço e acesso', address, hours_note: 'Confirme os horários de atendimento pelo telefone ou WhatsApp.' },
     })
   }
 
@@ -129,13 +135,13 @@ export function generateSite(company: CompanyInput, opts: GenerateOptions): Site
       variant: 'default',
       visible: true,
       props: {
-        title: 'Fale com a gente',
+        title: 'Entre em contato',
         text: f(preset.contactText),
         phone: company.phone,
         whatsapp,
         instagram: company.instagram_url,
         facebook: company.facebook_url,
-        cta_label: whatsapp ? 'Chamar no WhatsApp' : 'Ligar agora',
+        cta_label: whatsapp ? 'Conversar pelo WhatsApp' : 'Ligar agora',
       },
     },
     { id: id(), type: 'footer', variant: 'default', visible: true, props: { name: company.name, text: address } },

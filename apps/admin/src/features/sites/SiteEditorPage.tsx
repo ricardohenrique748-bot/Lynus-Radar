@@ -1,4 +1,4 @@
-import { layoutById, renderSite } from '@lynus/site-kit'
+import { LAYOUTS, layoutById, normalizeLayoutId, renderSite } from '@lynus/site-kit'
 import { clsx } from 'clsx'
 import { ArrowLeft, Check, Download, Monitor, Shuffle, Smartphone, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -8,7 +8,7 @@ import { toUserMessage } from '@/lib/errors'
 import { useCurrentOrg, useOrg } from '@/providers/OrgProvider'
 import { buildDoc, layoutCounts, SITE_STATUS, takeLayout, useDeleteSite, useSaveVersion, useSite, useSiteStatus } from './api'
 
-/** Página do site: prévia em tela cheia + ações (sem painel de edição). */
+/** Página do site: prévia em tela cheia + ações e escolha de layout. */
 export function SiteEditorPage() {
   const { id = '' } = useParams()
   const { organization } = useCurrentOrg()
@@ -37,15 +37,32 @@ export function SiteEditorPage() {
   const { site, company } = data
   const st = SITE_STATUS[site.status]
   const editable = can('write') && site.status !== 'archived'
+  const currentLayoutId = normalizeLayoutId(data.doc.theme.layout)
+  const currentLayout = layoutById(currentLayoutId)
+
+  async function applyLayout(layout: string) {
+    if (!company) return
+    setMsg(null)
+    try {
+      await save.mutateAsync({
+        doc: await buildDoc(company, { seed: String(Date.now()), layout }),
+        note: `Layout alterado para ${layoutById(layout).label}`,
+      })
+      setMsg({ tone: 'success', text: `Layout aplicado: ${layoutById(layout).label}.` })
+    } catch (e) {
+      setMsg({ tone: 'danger', text: toUserMessage(e) })
+    }
+  }
 
   async function newVariation() {
     if (!company) return
     setMsg(null)
     try {
-      // outra variação = outro layout (o menos usado, nunca o atual)
-      const current = data?.doc?.theme.layout ?? 'aurora'
-      const layout = takeLayout(await layoutCounts(organization.id), [current])
-      await save.mutateAsync({ doc: await buildDoc(company, { seed: String(Date.now()), layout }), note: `Nova variação: layout ${layoutById(layout).label}` })
+      const layout = takeLayout(await layoutCounts(organization.id), [currentLayoutId], company.niche?.slug)
+      await save.mutateAsync({
+        doc: await buildDoc(company, { seed: String(Date.now()), layout }),
+        note: `Nova variação: layout ${layoutById(layout).label}`,
+      })
       setMsg({ tone: 'success', text: `Novo layout aplicado: ${layoutById(layout).label}.` })
     } catch (e) {
       setMsg({ tone: 'danger', text: toUserMessage(e) })
@@ -67,7 +84,7 @@ export function SiteEditorPage() {
         <Link to="/sites" className="text-ink-3 hover:text-ink" aria-label="Voltar para Sites"><ArrowLeft className="size-4" /></Link>
         <div className="min-w-0">
           <p className="truncate font-display font-semibold text-ink">{site.name}</p>
-          <p className="text-[11px] text-ink-3">{site.slug} · versão {site.current?.version_number} · layout {layoutById(data.doc.theme.layout).label}</p>
+          <p className="text-[11px] text-ink-3">{site.slug} · versão {site.current?.version_number} · layout {currentLayout.label}</p>
         </div>
         <Badge tone={st.tone}>{st.label}</Badge>
         <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -79,6 +96,19 @@ export function SiteEditorPage() {
               </button>
             ))}
           </div>
+          {editable && company && (
+            <select
+              aria-label="Escolher layout"
+              value={currentLayoutId}
+              disabled={save.isPending}
+              onChange={(e) => void applyLayout(e.target.value)}
+              className="h-8 rounded-lg border border-line-strong bg-surface-2 px-2.5 text-xs font-medium text-ink focus:border-brand focus:outline-none disabled:opacity-50"
+            >
+              {LAYOUTS.map((l) => (
+                <option key={l.id} value={l.id}>{l.label}</option>
+              ))}
+            </select>
+          )}
           <Button size="sm" variant="ghost" icon={<Download className="size-4" />} onClick={download}>Baixar HTML</Button>
           {editable && (
             <Button size="sm" variant="ghost" icon={<Shuffle className="size-4" />} loading={save.isPending} disabled={!company}
@@ -116,8 +146,9 @@ export function SiteEditorPage() {
 
       <div className="flex flex-1 justify-center bg-canvas p-4 lg:p-6">
         <div className={clsx('overflow-hidden rounded-xl border border-line-strong bg-white shadow-2xl transition-all', device === 'mobile' ? 'w-[390px]' : 'w-full')}>
-          {/* scripts só para o mapa do Google; sem allow-same-origin a prévia fica isolada do painel */}
+          {/* scripts só para o mapa do Google e revelação suave; sem allow-same-origin a prévia fica isolada do painel */}
           <iframe
+            key={`${site.current?.version_number ?? 0}-${currentLayoutId}`}
             title="Prévia do site"
             srcDoc={html}
             sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"

@@ -3,7 +3,7 @@ import type { SiteDoc } from './types'
 
 export { esc, safeHref, safeColor, MOTION_URL } from './shared'
 
-/** Desenha o site no layout escolhido (sites antigos, sem layout salvo, usam "aurora"). */
+/** Desenha o site no layout escolhido (sites antigos ou desconhecidos usam o mapeamento padrão). */
 export function renderSite(doc: SiteDoc): string {
   return layoutById(doc.theme.layout).render(doc)
 }

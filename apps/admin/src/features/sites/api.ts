@@ -1,4 +1,4 @@
-import { generateSite, leastUsedLayout, validateDoc, type CompanyInput, type SiteDoc } from '@lynus/site-kit'
+import { generateSite, leastUsedLayout, normalizeLayoutId, presetFor, validateDoc, type CompanyInput, type SiteDoc } from '@lynus/site-kit'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { slugify } from '@/lib/format'
 import { getSupabase } from '@/lib/supabase'
@@ -37,21 +37,22 @@ export async function buildDoc(company: CompanyForSite, opts: { seed?: string; l
   return generateSite(toInput(company), { nicheSlug: await nicheSlugFor(company), seed: opts.seed, layout: opts.layout })
 }
 
-/** Quantos sites da organização usam cada layout (sites antigos, sem layout salvo, contam como "aurora"). */
+/** Quantos sites da organização usam cada layout (sites antigos são normalizados). */
 export async function layoutCounts(orgId: string): Promise<Record<string, number>> {
   const { data, error } = await getSupabase().from('generated_sites').select('theme').eq('organization_id', orgId)
   if (error) throw error
   const counts: Record<string, number> = {}
   for (const row of data ?? []) {
-    const layout = (row.theme as { layout?: string } | null)?.layout ?? 'aurora'
+    const layout = normalizeLayoutId((row.theme as { layout?: string } | null)?.layout)
     counts[layout] = (counts[layout] ?? 0) + 1
   }
   return counts
 }
 
-/** Escolhe o layout menos usado (evitando os indicados) e já o conta, para o próximo do lote ser outro. */
-export function takeLayout(counts: Record<string, number>, avoid: string[] = []): string {
-  const layout = leastUsedLayout(counts, avoid)
+/** Escolhe o layout menos usado compatível com o nicho (evitando os indicados) e já o conta. */
+export function takeLayout(counts: Record<string, number>, avoid: string[] = [], nicheSlug?: string | null): string {
+  const allowed = nicheSlug ? presetFor(nicheSlug).layouts : undefined
+  const layout = leastUsedLayout(counts, avoid, Math.random, allowed)
   counts[layout] = (counts[layout] ?? 0) + 1
   return layout
 }
@@ -71,7 +72,8 @@ export function useGenerateSites(orgId: string) {
       const counts = await layoutCounts(orgId)
       for (const company of (data ?? []) as unknown as CompanyForSite[]) {
         try {
-          const doc = await buildDoc(company, { layout: takeLayout(counts) })
+          const niche = await nicheSlugFor(company)
+          const doc = generateSite(toInput(company), { nicheSlug: niche, layout: takeLayout(counts, [], niche) })
           const { data: siteId, error: rpcErr } = await sb.rpc('create_generated_site', {
             p_company: company.id,
             p_slug: slugify(company.name, 50),

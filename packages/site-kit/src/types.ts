@@ -16,10 +16,12 @@ export interface Theme {
   palette: Palette
   fonts: { heading: string; body: string }
   radius: 'sharp' | 'soft' | 'round'
-  /** Ilustrações animadas do ramo (patinhas, livros...). Ausente em sites antigos: o renderizador deduz. */
+  /** Reservado por compatibilidade com versões antigas. */
   motif?: string
-  /** Layout visual (aurora, editorial, brutal, suave, luxo, bloco). Ausente em sites antigos: aurora. */
+  /** Layout visual (classico, editorial, suico, atelier, noturno, executivo). */
   layout?: string
+  /** Assinatura de animação exclusiva por empresa (curtain, parallax, spotlight, cascade, zoom, kinetic). */
+  animation?: string
 }
 
 export interface Item {
@@ -89,6 +91,5 @@ export interface CompanyInput {
   google_rating: number | null
   google_reviews_count: number | null
   google_maps_url: string | null
-  /** Tipo principal no Google (ex.: veterinary_care), ajuda a escolher as ilustrações. */
   google_primary_type?: string | null
 }

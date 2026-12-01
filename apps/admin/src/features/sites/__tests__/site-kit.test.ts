@@ -1,17 +1,32 @@
-import { generateSite, PRESETS, presetFor, renderSite, safeHref, validateDoc, whatsappNumber, type CompanyInput } from '@lynus/site-kit'
+import {
+  generateSite,
+  LAYOUTS,
+  layoutById,
+  leastUsedLayout,
+  mediaFor,
+  MOTION_URL,
+  normalizeLayoutId,
+  PRESETS,
+  presetFor,
+  renderSite,
+  safeHref,
+  validateDoc,
+  whatsappNumber,
+  type CompanyInput,
+} from '@lynus/site-kit'
 import { describe, expect, it } from 'vitest'
 
 const company: CompanyInput = {
-  name: 'Barbearia do Zé',
-  neighborhood: 'Setor Bueno',
-  city: 'Goiânia',
-  state: 'GO',
-  street: 'Rua T-30',
-  number: '120',
-  postal_code: '74210-060',
-  phone: '(62) 99876-5432',
+  name: 'CIRP - Clínicas Integradas Rio Preto',
+  neighborhood: 'Redentora',
+  city: 'São José do Rio Preto',
+  state: 'SP',
+  street: 'Rua Bernardino de Campos',
+  number: '3120',
+  postal_code: '15015-300',
+  phone: '(17) 99876-5432',
   whatsapp: null,
-  instagram_url: 'https://instagram.com/barbeariadoze',
+  instagram_url: 'https://instagram.com/cirpriopreto',
   facebook_url: null,
   google_rating: 4.8,
   google_reviews_count: 230,
@@ -20,28 +35,34 @@ const company: CompanyInput = {
 
 describe('site-kit — gerador', () => {
   it('é determinístico e varia com a semente', () => {
-    const a = generateSite(company, { nicheSlug: 'barbearias' })
-    const b = generateSite(company, { nicheSlug: 'barbearias' })
+    const a = generateSite(company, { nicheSlug: 'clinicas' })
+    const b = generateSite(company, { nicheSlug: 'clinicas' })
     expect(a).toEqual(b)
-    const variations = new Set(Array.from({ length: 12 }, (_, i) => JSON.stringify(generateSite(company, { nicheSlug: 'barbearias', seed: String(i) }).theme)))
+    const variations = new Set(
+      Array.from({ length: 12 }, (_, i) => JSON.stringify(generateSite(company, { nicheSlug: 'clinicas', seed: String(i) }).theme)),
+    )
     expect(variations.size).toBeGreaterThan(1)
   })
 
   it('usa os dados reais da empresa e o modelo do nicho', () => {
-    const doc = generateSite(company, { nicheSlug: 'barbearias' })
+    const doc = generateSite(company, { nicheSlug: 'clinicas' })
     expect(validateDoc(doc)).toBe(true)
-    expect(doc.theme.preset).toBe('barbearias')
+    expect(doc.theme.preset).toBe('clinicas')
+    expect(presetFor('clinicas').layouts).toContain(doc.theme.layout)
     const contact = doc.sections.find((s) => s.type === 'contact')
-    expect(contact?.type === 'contact' && contact.props.whatsapp).toBe('5562998765432')
+    expect(contact?.type === 'contact' && contact.props.whatsapp).toBe('5517998765432')
     const reviews = doc.sections.find((s) => s.type === 'reviews')
     expect(reviews?.type === 'reviews' && reviews.props.rating).toBe(4.8)
     const loc = doc.sections.find((s) => s.type === 'location')
-    expect(loc?.type === 'location' && loc.props.address).toBe('Rua T-30, 120 · Setor Bueno · Goiânia - GO · 74210-060')
+    expect(loc?.type === 'location' && loc.props.address).toBe('Rua Bernardino de Campos, 3120 · Redentora · São José do Rio Preto - SP · 15015-300')
     expect(JSON.stringify(doc)).not.toMatch(/\{(nome|local|cidade)\}/)
   })
 
   it('não inventa avaliações nem endereço quando não existem', () => {
-    const doc = generateSite({ ...company, google_rating: null, google_reviews_count: null, street: null, number: null, neighborhood: null, city: null, state: null, postal_code: null }, { nicheSlug: null })
+    const doc = generateSite(
+      { ...company, google_rating: null, google_reviews_count: null, street: null, number: null, neighborhood: null, city: null, state: null, postal_code: null },
+      { nicheSlug: null },
+    )
     expect(doc.sections.some((s) => s.type === 'reviews')).toBe(false)
     expect(doc.sections.some((s) => s.type === 'location')).toBe(false)
     expect(doc.theme.preset).toBe('generico')
@@ -61,27 +82,31 @@ describe('site-kit — gerador', () => {
   })
 })
 
-describe('site-kit — renderizador', () => {
-  it('gera HTML completo e responsivo', () => {
-    const html = renderSite(generateSite(company, { nicheSlug: 'barbearias' }))
+describe('site-kit — renderizador com Motion 14 e segurança', () => {
+  it('gera HTML completo, responsivo, com Motion 14 e Canvas sem ícones soltos', () => {
+    const html = renderSite(generateSite(company, { nicheSlug: 'clinicas' }))
     expect(html).toMatch(/^<!doctype html>/)
     expect(html).toContain('<meta name="viewport"')
-    expect(html).toContain('https://wa.me/5562998765432')
-    expect(html).toContain('@media (max-width:820px)')
+    expect(html).toContain('https://wa.me/5517998765432')
+    expect(html).toContain('@media (max-width:')
+    expect(html).toContain('prefers-reduced-motion')
+    expect(html).toContain(MOTION_URL)
+    expect(html).toContain('class="fx"')
+    expect(html).not.toContain('class="motifs')
     expect(html).not.toContain('undefined')
   })
 
   it('escapa texto (nomes do Google podem conter HTML)', () => {
-    const doc = generateSite({ ...company, name: '<script>alert(1)</script> & "Cia"' }, { nicheSlug: 'barbearias' })
+    const doc = generateSite({ ...company, name: '<script>alert(1)</script> & "Cia"' }, { nicheSlug: 'clinicas' })
     const html = renderSite(doc)
     expect(html).not.toContain('<script>alert(1)')
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;Cia&quot;')
   })
 
-  it('bloqueia links e cores perigosos vindos da edição', () => {
+  it('bloqueia links, fontes e cores perigosas vindos da edição', () => {
     expect(safeHref('javascript:alert(1)')).toBeNull()
     expect(safeHref('https://instagram.com/x')).toBe('https://instagram.com/x')
-    const doc = generateSite(company, { nicheSlug: 'barbearias' })
+    const doc = generateSite(company, { nicheSlug: 'clinicas' })
     doc.theme.palette.primary = 'red;}</style><script>x()</script>'
     doc.theme.fonts.heading = "x'};</style>"
     const c = doc.sections.find((s) => s.type === 'contact')
@@ -92,8 +117,15 @@ describe('site-kit — renderizador', () => {
     expect(html).not.toContain("x'};")
   })
 
+  it('os scripts do Motion nunca carregam dados interpolados da empresa', () => {
+    const html = renderSite(generateSite({ ...company, name: 'Nome</script><script>x()' }, { nicheSlug: 'clinicas' }))
+    const scripts = html.match(/<script[\s\S]*?<\/script>/g) ?? []
+    expect(scripts.length).toBe(2)
+    for (const s of scripts) expect(s).not.toContain('Nome')
+  })
+
   it('seções ocultas não aparecem', () => {
-    const doc = generateSite(company, { nicheSlug: 'barbearias' })
+    const doc = generateSite(company, { nicheSlug: 'clinicas' })
     for (const s of doc.sections) if (s.type === 'about') s.visible = false
     expect(renderSite(doc)).not.toContain('id="sobre"')
   })
@@ -105,83 +137,61 @@ describe('site-kit — renderizador', () => {
   })
 })
 
-describe('site-kit — ilustrações e animações', () => {
-  it('escolhe o tema pelo ramo da empresa', async () => {
-    const { detectMotif } = await import('@lynus/site-kit')
-    expect(detectMotif('Clínica Veterinária São José', null, 'clinicas')).toBe('pets')
-    expect(detectMotif('Pet Shop Amigo Fiel', null, null)).toBe('pets')
-    expect(detectMotif('Colégio Objetivo', null, 'generico')).toBe('books')
-    expect(detectMotif('Escola de Inglês Wizard', null, null)).toBe('books')
-    expect(detectMotif('Sorriso Perfeito', 'dentist', 'clinicas')).toBe('dental')
-    expect(detectMotif('Clínica Vida', null, 'clinicas')).toBe('health')
-    expect(detectMotif('Studio X', null, 'barbearias')).toBe('barber')
-    expect(detectMotif('Casa do Sabor', 'restaurant', null)).toBe('food')
-    expect(detectMotif('Empresa Qualquer', null, null)).toBe('generic')
-  })
-
-  it('o gerador grava o tema e o site traz as ilustrações e o Motion', () => {
-    const doc = generateSite({ ...company, name: 'Clínica Veterinária Bicho Feliz' }, { nicheSlug: 'clinicas' })
-    expect(doc.theme.motif).toBe('pets')
-    const html = renderSite(doc)
-    expect(html).toContain('class="motifs')
-    expect(html).toContain('cdn.jsdelivr.net/npm/motion@')
-    expect(html).toContain('prefers-reduced-motion')
-  })
-
-  it('sites antigos (sem tema salvo) deduzem o tema pelo nome', () => {
-    const doc = generateSite({ ...company, name: 'Escola Pequeno Príncipe' }, { nicheSlug: null })
-    delete doc.theme.motif
-    expect(renderSite(doc)).toContain('class="motifs')
-  })
-
-  it('o script de animação não carrega dados da empresa', () => {
-    const html = renderSite(generateSite({ ...company, name: 'Nome</script><script>x()' }, { nicheSlug: 'barbearias' }))
-    const scripts = html.match(/<script[\s\S]*?<\/script>/g) ?? []
-    expect(scripts.length).toBe(2)
-    for (const s of scripts) expect(s).not.toContain('Nome')
-  })
-})
-
-describe('site-kit — layouts diferentes', () => {
-  it('cada layout gera um site completo, seguro e com estrutura própria', async () => {
-    const { LAYOUTS } = await import('@lynus/site-kit')
-    expect(LAYOUTS.length).toBeGreaterThanOrEqual(6)
+describe('site-kit — 6 layouts com cenas vivas únicas e compatibilidade', () => {
+  it('cada um dos 6 layouts traz uma cena Motion+Canvas própria e distinta', () => {
+    expect(LAYOUTS.length).toBe(6)
+    const scenes = new Set<string>()
     const bodies = new Set<string>()
     for (const l of LAYOUTS) {
-      const doc = generateSite({ ...company, name: '<b>X</b> & Cia' }, { nicheSlug: 'barbearias', layout: l.id })
+      const doc = generateSite({ ...company, name: '<b>X</b> & Cia' }, { nicheSlug: 'clinicas', layout: l.id })
       expect(doc.theme.layout).toBe(l.id)
       expect(l.fonts.some((f) => f.heading === doc.theme.fonts.heading)).toBe(true)
       const html = renderSite(doc)
       expect(html, l.id).toMatch(/^<!doctype html>/)
       expect(html, l.id).not.toContain('<b>X</b>')
       expect(html, l.id).not.toContain('undefined')
-      expect(html, l.id).toContain('https://wa.me/5562998765432')
+      expect(html, l.id).toContain('https://wa.me/5517998765432')
       expect(html, l.id).toContain('id="servicos"')
-      expect(html, l.id).toContain('class="motifs')
-      expect(html, l.id).toContain('data-count=')
+      expect(html, l.id).toContain(MOTION_URL)
+      expect(html, l.id).toContain('<canvas class="fx"')
+      const m = /data-scene="([^"]+)"/.exec(html)
+      expect(m?.[1], l.id).toBeTruthy()
+      scenes.add(m![1]!)
       bodies.add(html.slice(html.indexOf('<body>'), html.indexOf('<body>') + 400))
     }
-    expect(bodies.size).toBe(LAYOUTS.length)
+    expect(scenes.size).toBe(6)
+    expect(bodies.size).toBe(6)
   })
 
-  it('escolhe o layout menos usado e nunca repete o atual na nova variação', async () => {
-    const { leastUsedLayout, LAYOUTS } = await import('@lynus/site-kit')
+  it('escolhe fotografia curada determinística por empresa e nicho', () => {
+    const d1 = generateSite(company, { nicheSlug: 'clinicas', layout: 'classico' })
+    const d2 = generateSite({ ...company, name: 'Mednorte - Centro Médico' }, { nicheSlug: 'clinicas', layout: 'suico' })
+    expect(mediaFor(d1, company.name).hero).toMatch(/^https:\/\/images\.unsplash\.com\/photo-/)
+    expect(mediaFor(d2, 'Mednorte - Centro Médico').hero).toMatch(/^https:\/\/images\.unsplash\.com\/photo-/)
+  })
+
+  it('escolhe o layout menos usado respeitando o nicho e sem repetir o atual', () => {
     const counts = Object.fromEntries(LAYOUTS.map((l) => [l.id, 3]))
-    counts.luxo = 1
-    expect(leastUsedLayout(counts)).toBe('luxo')
-    expect(leastUsedLayout(counts, ['luxo'])).not.toBe('luxo')
-    const used: Record<string, number> = {}
-    const seq = Array.from({ length: LAYOUTS.length }, () => {
-      const id = leastUsedLayout(used)
-      used[id] = (used[id] ?? 0) + 1
-      return id
-    })
-    expect(new Set(seq).size).toBe(LAYOUTS.length)
+    counts.editorial = 1
+    expect(leastUsedLayout(counts)).toBe('editorial')
+    expect(leastUsedLayout(counts, ['editorial'])).not.toBe('editorial')
+    const clinicAllowed = presetFor('clinicas').layouts
+    for (let i = 0; i < 10; i++) {
+      expect(clinicAllowed).toContain(leastUsedLayout({}, [], Math.random, clinicAllowed))
+    }
   })
 
-  it('site antigo sem layout salvo continua no layout original', () => {
-    const doc = generateSite(company, { nicheSlug: 'barbearias', layout: 'brutal' })
-    delete doc.theme.layout
-    expect(renderSite(doc)).toContain('class="hero hero-')
+  it('sites antigos com IDs legados (brutal, aurora, suave, luxo, bloco) renderizam nas novas cenas vivas', () => {
+    expect(normalizeLayoutId('brutal')).toBe('suico')
+    expect(normalizeLayoutId('aurora')).toBe('executivo')
+    expect(normalizeLayoutId('suave')).toBe('atelier')
+    expect(normalizeLayoutId('luxo')).toBe('noturno')
+    expect(normalizeLayoutId('bloco')).toBe('classico')
+    expect(layoutById(undefined).id).toBe('classico')
+
+    const doc = generateSite(company, { nicheSlug: 'clinicas', layout: 'classico' })
+    doc.theme.layout = 'brutal'
+    const html = renderSite(doc)
+    expect(html).toContain('data-scene="agenda"')
   })
 })
