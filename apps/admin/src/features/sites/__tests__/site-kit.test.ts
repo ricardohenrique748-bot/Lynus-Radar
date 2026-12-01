@@ -104,3 +104,84 @@ describe('site-kit — renderizador', () => {
     expect(validateDoc({ schema: 1, theme: {}, seo: {}, sections: [{ id: 'a', type: 'virus', props: {} }] })).toBe(false)
   })
 })
+
+describe('site-kit — ilustrações e animações', () => {
+  it('escolhe o tema pelo ramo da empresa', async () => {
+    const { detectMotif } = await import('@lynus/site-kit')
+    expect(detectMotif('Clínica Veterinária São José', null, 'clinicas')).toBe('pets')
+    expect(detectMotif('Pet Shop Amigo Fiel', null, null)).toBe('pets')
+    expect(detectMotif('Colégio Objetivo', null, 'generico')).toBe('books')
+    expect(detectMotif('Escola de Inglês Wizard', null, null)).toBe('books')
+    expect(detectMotif('Sorriso Perfeito', 'dentist', 'clinicas')).toBe('dental')
+    expect(detectMotif('Clínica Vida', null, 'clinicas')).toBe('health')
+    expect(detectMotif('Studio X', null, 'barbearias')).toBe('barber')
+    expect(detectMotif('Casa do Sabor', 'restaurant', null)).toBe('food')
+    expect(detectMotif('Empresa Qualquer', null, null)).toBe('generic')
+  })
+
+  it('o gerador grava o tema e o site traz as ilustrações e o Motion', () => {
+    const doc = generateSite({ ...company, name: 'Clínica Veterinária Bicho Feliz' }, { nicheSlug: 'clinicas' })
+    expect(doc.theme.motif).toBe('pets')
+    const html = renderSite(doc)
+    expect(html).toContain('class="motifs')
+    expect(html).toContain('cdn.jsdelivr.net/npm/motion@')
+    expect(html).toContain('prefers-reduced-motion')
+  })
+
+  it('sites antigos (sem tema salvo) deduzem o tema pelo nome', () => {
+    const doc = generateSite({ ...company, name: 'Escola Pequeno Príncipe' }, { nicheSlug: null })
+    delete doc.theme.motif
+    expect(renderSite(doc)).toContain('class="motifs')
+  })
+
+  it('o script de animação não carrega dados da empresa', () => {
+    const html = renderSite(generateSite({ ...company, name: 'Nome</script><script>x()' }, { nicheSlug: 'barbearias' }))
+    const scripts = html.match(/<script[\s\S]*?<\/script>/g) ?? []
+    expect(scripts.length).toBe(2)
+    for (const s of scripts) expect(s).not.toContain('Nome')
+  })
+})
+
+describe('site-kit — layouts diferentes', () => {
+  it('cada layout gera um site completo, seguro e com estrutura própria', async () => {
+    const { LAYOUTS } = await import('@lynus/site-kit')
+    expect(LAYOUTS.length).toBeGreaterThanOrEqual(6)
+    const bodies = new Set<string>()
+    for (const l of LAYOUTS) {
+      const doc = generateSite({ ...company, name: '<b>X</b> & Cia' }, { nicheSlug: 'barbearias', layout: l.id })
+      expect(doc.theme.layout).toBe(l.id)
+      expect(l.fonts.some((f) => f.heading === doc.theme.fonts.heading)).toBe(true)
+      const html = renderSite(doc)
+      expect(html, l.id).toMatch(/^<!doctype html>/)
+      expect(html, l.id).not.toContain('<b>X</b>')
+      expect(html, l.id).not.toContain('undefined')
+      expect(html, l.id).toContain('https://wa.me/5562998765432')
+      expect(html, l.id).toContain('id="servicos"')
+      expect(html, l.id).toContain('class="motifs')
+      expect(html, l.id).toContain('data-count=')
+      bodies.add(html.slice(html.indexOf('<body>'), html.indexOf('<body>') + 400))
+    }
+    expect(bodies.size).toBe(LAYOUTS.length)
+  })
+
+  it('escolhe o layout menos usado e nunca repete o atual na nova variação', async () => {
+    const { leastUsedLayout, LAYOUTS } = await import('@lynus/site-kit')
+    const counts = Object.fromEntries(LAYOUTS.map((l) => [l.id, 3]))
+    counts.luxo = 1
+    expect(leastUsedLayout(counts)).toBe('luxo')
+    expect(leastUsedLayout(counts, ['luxo'])).not.toBe('luxo')
+    const used: Record<string, number> = {}
+    const seq = Array.from({ length: LAYOUTS.length }, () => {
+      const id = leastUsedLayout(used)
+      used[id] = (used[id] ?? 0) + 1
+      return id
+    })
+    expect(new Set(seq).size).toBe(LAYOUTS.length)
+  })
+
+  it('site antigo sem layout salvo continua no layout original', () => {
+    const doc = generateSite(company, { nicheSlug: 'barbearias', layout: 'brutal' })
+    delete doc.theme.layout
+    expect(renderSite(doc)).toContain('class="hero hero-')
+  })
+})

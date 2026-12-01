@@ -1,3 +1,5 @@
+import { layoutById, LAYOUTS } from './layouts'
+import { detectMotif } from './motifs'
 import { presetFor } from './presets'
 import type { CompanyInput, Section, SiteDoc } from './types'
 
@@ -39,6 +41,10 @@ export function fill(template: string, c: CompanyInput): string {
 export interface GenerateOptions {
   nicheSlug: string | null
   seed?: string
+  /** Layout desejado (ex.: o menos usado na organização). Sem isso, sorteia. */
+  layout?: string
+  /** Layouts a evitar no sorteio (ex.: o atual, em "Outra variação"). */
+  avoidLayouts?: string[]
 }
 
 export function generateSite(company: CompanyInput, opts: GenerateOptions): SiteDoc {
@@ -46,6 +52,8 @@ export function generateSite(company: CompanyInput, opts: GenerateOptions): Site
   const r = rng(`${company.name}|${opts.seed ?? ''}`)
   const f = (t: string) => fill(t, company)
   const paletteChoice = pick(r, preset.palettes)
+  const candidates = LAYOUTS.filter((l) => !opts.avoidLayouts?.includes(l.id))
+  const layout = opts.layout && LAYOUTS.some((l) => l.id === opts.layout) ? layoutById(opts.layout) : pick(r, candidates.length ? candidates : LAYOUTS)
   const whatsapp = whatsappNumber(company.whatsapp) ?? whatsappNumber(company.phone)
   const address = formatAddress(company)
   const hasRating = company.google_rating !== null && (company.google_reviews_count ?? 0) > 0
@@ -140,8 +148,10 @@ export function generateSite(company: CompanyInput, opts: GenerateOptions): Site
       preset: preset.slug,
       paletteName: paletteChoice.name,
       palette: { ...paletteChoice.palette },
-      fonts: { ...pick(r, preset.fonts) },
+      fonts: { ...pick(r, layout.fonts) },
       radius: preset.radius,
+      layout: layout.id,
+      motif: detectMotif(company.name, company.google_primary_type, preset.slug),
     },
     seo: {
       title: `${company.name} | ${preset.label}${cidade}`.slice(0, 70),

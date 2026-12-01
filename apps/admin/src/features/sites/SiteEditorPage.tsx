@@ -1,4 +1,4 @@
-import { renderSite } from '@lynus/site-kit'
+import { layoutById, renderSite } from '@lynus/site-kit'
 import { clsx } from 'clsx'
 import { ArrowLeft, Check, Download, Monitor, Shuffle, Smartphone, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -6,7 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { Alert, Badge, Button, EmptyState, Spinner } from '@/components/ui'
 import { toUserMessage } from '@/lib/errors'
 import { useCurrentOrg, useOrg } from '@/providers/OrgProvider'
-import { buildDoc, SITE_STATUS, useDeleteSite, useSaveVersion, useSite, useSiteStatus } from './api'
+import { buildDoc, layoutCounts, SITE_STATUS, takeLayout, useDeleteSite, useSaveVersion, useSite, useSiteStatus } from './api'
 
 /** Página do site: prévia em tela cheia + ações (sem painel de edição). */
 export function SiteEditorPage() {
@@ -42,8 +42,11 @@ export function SiteEditorPage() {
     if (!company) return
     setMsg(null)
     try {
-      await save.mutateAsync({ doc: await buildDoc(company, String(Date.now())), note: 'Nova variação gerada' })
-      setMsg({ tone: 'success', text: 'Nova variação gerada.' })
+      // outra variação = outro layout (o menos usado, nunca o atual)
+      const current = data?.doc?.theme.layout ?? 'aurora'
+      const layout = takeLayout(await layoutCounts(organization.id), [current])
+      await save.mutateAsync({ doc: await buildDoc(company, { seed: String(Date.now()), layout }), note: `Nova variação: layout ${layoutById(layout).label}` })
+      setMsg({ tone: 'success', text: `Novo layout aplicado: ${layoutById(layout).label}.` })
     } catch (e) {
       setMsg({ tone: 'danger', text: toUserMessage(e) })
     }
@@ -64,7 +67,7 @@ export function SiteEditorPage() {
         <Link to="/sites" className="text-ink-3 hover:text-ink" aria-label="Voltar para Sites"><ArrowLeft className="size-4" /></Link>
         <div className="min-w-0">
           <p className="truncate font-display font-semibold text-ink">{site.name}</p>
-          <p className="text-[11px] text-ink-3">{site.slug} · versão {site.current?.version_number}</p>
+          <p className="text-[11px] text-ink-3">{site.slug} · versão {site.current?.version_number} · layout {layoutById(data.doc.theme.layout).label}</p>
         </div>
         <Badge tone={st.tone}>{st.label}</Badge>
         <div className="ml-auto flex flex-wrap items-center gap-2">

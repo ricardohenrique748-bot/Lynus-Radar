@@ -259,4 +259,5 @@ export function presetFor(nicheSlug: string | null | undefined): NichePreset {
 export const FONT_CHOICES = [
   'Inter', 'Manrope', 'DM Sans', 'Lato', 'Barlow', 'Oswald', 'Bebas Neue', 'Anton', 'Barlow Condensed',
   'Playfair Display', 'Cormorant Garamond', 'Fraunces',
+  'DM Serif Display', 'Archivo Black', 'Space Grotesk', 'Fredoka', 'Nunito', 'Montserrat', 'Sora', 'Syne',
 ]

@@ -1,4 +1,4 @@
-import { generateSite, validateDoc, type CompanyInput, type SiteDoc } from '@lynus/site-kit'
+import { generateSite, leastUsedLayout, validateDoc, type CompanyInput, type SiteDoc } from '@lynus/site-kit'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { slugify } from '@/lib/format'
 import { getSupabase } from '@/lib/supabase'
@@ -33,8 +33,27 @@ function toInput(c: CompanyForSite): CompanyInput {
   return { ...c, google_rating: c.google_rating === null ? null : Number(c.google_rating) }
 }
 
-export async function buildDoc(company: CompanyForSite, seed?: string): Promise<SiteDoc> {
-  return generateSite(toInput(company), { nicheSlug: await nicheSlugFor(company), seed })
+export async function buildDoc(company: CompanyForSite, opts: { seed?: string; layout?: string } = {}): Promise<SiteDoc> {
+  return generateSite(toInput(company), { nicheSlug: await nicheSlugFor(company), seed: opts.seed, layout: opts.layout })
+}
+
+/** Quantos sites da organização usam cada layout (sites antigos, sem layout salvo, contam como "aurora"). */
+export async function layoutCounts(orgId: string): Promise<Record<string, number>> {
+  const { data, error } = await getSupabase().from('generated_sites').select('theme').eq('organization_id', orgId)
+  if (error) throw error
+  const counts: Record<string, number> = {}
+  for (const row of data ?? []) {
+    const layout = (row.theme as { layout?: string } | null)?.layout ?? 'aurora'
+    counts[layout] = (counts[layout] ?? 0) + 1
+  }
+  return counts
+}
+
+/** Escolhe o layout menos usado (evitando os indicados) e já o conta, para o próximo do lote ser outro. */
+export function takeLayout(counts: Record<string, number>, avoid: string[] = []): string {
+  const layout = leastUsedLayout(counts, avoid)
+  counts[layout] = (counts[layout] ?? 0) + 1
+  return layout
 }
 
 /* ------------------------------------------------------------------ gerar (1 ou em lote) */
@@ -48,9 +67,11 @@ export function useGenerateSites(orgId: string) {
       const { data, error } = await sb.from('companies').select(COMPANY_FIELDS).eq('organization_id', orgId).in('id', companyIds)
       if (error) throw error
       const results: Array<{ companyId: string; name: string; siteId?: string; error?: string }> = []
+      // cada site novo usa o layout menos usado até agora: nada sai igual ao anterior
+      const counts = await layoutCounts(orgId)
       for (const company of (data ?? []) as unknown as CompanyForSite[]) {
         try {
-          const doc = await buildDoc(company)
+          const doc = await buildDoc(company, { layout: takeLayout(counts) })
           const { data: siteId, error: rpcErr } = await sb.rpc('create_generated_site', {
             p_company: company.id,
             p_slug: slugify(company.name, 50),

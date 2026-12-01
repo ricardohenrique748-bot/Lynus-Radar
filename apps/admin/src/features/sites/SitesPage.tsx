@@ -1,4 +1,4 @@
-import { renderSite, validateDoc } from '@lynus/site-kit'
+import { layoutById, renderSite, validateDoc } from '@lynus/site-kit'
 import { LayoutTemplate, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
@@ -52,7 +52,7 @@ export function SitesPage() {
                   <Link to={`/sites/${s.id}`} className="min-w-0">
                     <p className="truncate font-medium text-ink group-hover:text-brand-strong">{s.name}</p>
                     <p className="truncate text-xs text-ink-3">
-                      {s.slug} · v{s.current?.version_number ?? '—'} · {new Date(s.updated_at).toLocaleDateString('pt-BR')}
+                      {s.slug} · {validateDoc(s.current?.snapshot) ? layoutById(s.current.snapshot.theme.layout).label : '—'} · v{s.current?.version_number ?? '—'} · {new Date(s.updated_at).toLocaleDateString('pt-BR')}
                     </p>
                   </Link>
                   <div className="flex shrink-0 items-center gap-1.5">
