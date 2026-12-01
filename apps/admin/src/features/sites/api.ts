@@ -154,14 +154,30 @@ export function useSaveVersion(orgId: string, siteId: string) {
 export function useSiteStatus(orgId: string, siteId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (action: 'approve' | 'archive') => {
+    mutationFn: async (_action: 'approve') => {
       const { data: auth } = await getSupabase().auth.getUser()
-      const patch =
-        action === 'approve'
-          ? { status: 'approved' as const, approved_by: auth.user?.id ?? null, approved_at: new Date().toISOString() }
-          : { status: 'archived' as const }
+      const patch = { status: 'approved' as const, approved_by: auth.user?.id ?? null, approved_at: new Date().toISOString() }
       const { error } = await getSupabase().from('generated_sites').update(patch).eq('id', siteId)
       if (error) throw error
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['org', orgId] }),
+  })
+}
+
+/** Exclui o site e, em cascata, páginas, componentes e versões. Só owner/admin (RLS). */
+export function useDeleteSite(orgId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (siteId: string) => {
+      const { data, error } = await getSupabase()
+        .from('generated_sites')
+        .delete()
+        .eq('organization_id', orgId)
+        .eq('id', siteId)
+        .neq('status', 'published')
+        .select('id')
+      if (error) throw error
+      if (!data?.length) throw new Error('Site não excluído: sem permissão ou site publicado.')
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['org', orgId] }),
   })

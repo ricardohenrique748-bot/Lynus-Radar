@@ -38,6 +38,11 @@ select t.check((select status = 'review' and approved_by is null from public.gen
 select t.expect_error($$select public.save_site_version((select id from public.generated_sites where slug = 'barbearia-teste'), '{"schema":2}'::jsonb)$$, 'documento inválido');
 select t.expect_error($$select public.save_site_version((select id from public.generated_sites where slug = 'barbearia-teste'), '{"schema":1,"theme":{},"sections":[]}'::jsonb)$$, 'site sem seções');
 
+-- exclusão: owner apaga o site e as versões vão junto; não membro não apaga
+delete from public.generated_sites where slug = 'barbearia-teste-2';
+select t.check((select count(*) from public.generated_sites where slug = 'barbearia-teste-2') = 0, 'owner exclui site');
+select t.check((select count(*) from public.site_versions v where not exists (select 1 from public.generated_sites s where s.id = v.site_id)) = 0, 'versões excluídas em cascata');
+
 -- outra organização não edita nem cria
 select t.as_user('00000000-0000-0000-0000-00000000000c');
 select t.expect_error($$select public.save_site_version((select id from public.generated_sites limit 1), (select d from doc))$$, 'não membro não salva versão');
@@ -48,6 +53,10 @@ set role authenticated;
 select t.expect_error(format($$select public.create_generated_site(%L, 'x-site', (select d from doc))$$,
   (select id from public.companies where name = 'Barbearia <Teste>')), 'não membro não gera site de empresa alheia');
 select t.check((select count(*) from public.site_versions) = 0, 'não membro não vê versões');
+delete from public.generated_sites;
+reset role;
+select t.check((select count(*) from public.generated_sites where slug = 'barbearia-teste') = 1, 'não membro não exclui site alheio');
+set role authenticated;
 reset role;
 
 -- anônimo não executa

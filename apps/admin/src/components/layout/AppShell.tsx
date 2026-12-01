@@ -36,6 +36,8 @@ export function AppShell() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const location = useLocation()
   useEffect(() => setMobileOpen(false), [location.pathname])
+  // o editor de site usa a largura toda da tela
+  const fullBleed = /^\/sites\/[^/]+$/.test(location.pathname)
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[248px_1fr]">
@@ -96,7 +98,7 @@ export function AppShell() {
           </button>
           <Logo compact />
         </header>
-        <main className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+        <main className={fullBleed ? 'w-full' : 'mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-6 lg:px-10 lg:py-10'}>
           <Outlet />
         </main>
       </div>

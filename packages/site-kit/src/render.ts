@@ -37,6 +37,12 @@ const ICONS = {
 const icon = (name: keyof typeof ICONS, cls = 'ic') =>
   `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`
 
+/** Estrelas proporcionais à nota (arredondada): 4,6 → 5; 4,2 → 4. */
+function stars(rating: number): string {
+  const full = Math.max(0, Math.min(5, Math.round(Number.isFinite(rating) ? rating : 0)))
+  return Array.from({ length: 5 }, (_, i) => icon('star', i < full ? 'ic star' : 'ic star off')).join('')
+}
+
 function siteName(doc: SiteDoc): string {
   const h = doc.sections.find((s) => s.type === 'header')
   return h?.type === 'header' ? h.props.name : doc.seo.title
@@ -75,7 +81,7 @@ function section(s: Section, doc: SiteDoc): string {
     case 'reviews': {
       const href = safeHref(s.props.maps_url)
       const rating = Number.isFinite(s.props.rating) ? s.props.rating.toFixed(1).replace('.', ',') : ''
-      return `<section class="block alt"><div class="wrap reviews"><div class="score"><span class="num">${esc(rating)}</span><span class="stars">${icon('star', 'ic star')}${icon('star', 'ic star')}${icon('star', 'ic star')}${icon('star', 'ic star')}${icon('star', 'ic star')}</span><span class="muted">${esc(s.props.count)} avaliações no Google</span></div><div><h2>${esc(s.props.title)}</h2><p class="lead">${esc(s.props.text)}</p>${href ? `<a class="btn btn-ghost" href="${esc(href)}" target="_blank" rel="noopener">Ver avaliações no Google</a>` : ''}</div></div></section>`
+      return `<section class="block alt"><div class="wrap reviews"><div class="score"><span class="num">${esc(rating)}</span><span class="stars" aria-label="${esc(rating)} de 5">${stars(s.props.rating)}</span><span class="muted">${esc(s.props.count)} avaliações no Google</span></div><div><h2>${esc(s.props.title)}</h2><p class="lead">${esc(s.props.text)}</p>${href ? `<a class="btn btn-ghost" href="${esc(href)}" target="_blank" rel="noopener">Ver avaliações no Google</a>` : ''}</div></div></section>`
     }
     case 'location': {
       const map =
@@ -106,7 +112,7 @@ function css(doc: SiteDoc): string {
   const body = safeFont(doc.theme.fonts.body, 'Inter')
   return `
 :root{--p:${safeColor(p.primary, '#15803d')};--pt:${safeColor(p.primaryText, '#ffffff')};--a:${safeColor(p.accent, '#86efac')};--bg:${safeColor(p.bg, '#ffffff')};--sf:${safeColor(p.surface, '#f4f6f8')};--tx:${safeColor(p.text, '#14171c')};--mu:${safeColor(p.muted, '#5d6672')};--r:${radius};--fh:'${head}',system-ui,sans-serif;--fb:'${body}',system-ui,sans-serif}
-*{box-sizing:border-box;margin:0;padding:0}html{scroll-behavior:smooth}
+*{box-sizing:border-box;margin:0;padding:0}html{scroll-behavior:smooth}section{scroll-margin-top:72px}
 body{font-family:var(--fb);background:var(--bg);color:var(--tx);line-height:1.6;-webkit-font-smoothing:antialiased}
 h1,h2,h3,.brand{font-family:var(--fh);line-height:1.1;letter-spacing:-.01em}
 a{color:inherit;text-decoration:none}
@@ -140,7 +146,7 @@ h2{font-size:clamp(1.8rem,3.4vw,2.6rem);font-weight:700}
 .list .card{display:grid;grid-template-columns:1fr 2fr;gap:20px;align-items:baseline;padding:24px 0;border:0;border-bottom:1px solid color-mix(in srgb,var(--tx) 10%,transparent);border-radius:0;background:transparent}.list .card h3{margin:0}
 .reviews{display:grid;grid-template-columns:auto 1fr;gap:56px;align-items:center}
 .score{display:flex;flex-direction:column;align-items:center;gap:6px;padding:32px 40px;border-radius:var(--r);background:var(--bg);border:1px solid color-mix(in srgb,var(--tx) 8%,transparent)}
-.num{font-family:var(--fh);font-size:3.6rem;font-weight:800;line-height:1}.stars{display:flex;gap:2px;color:#f5b301}.star{fill:currentColor;stroke:none}
+.num{font-family:var(--fh);font-size:3.6rem;font-weight:800;line-height:1}.stars{display:flex;gap:2px;color:#f5b301}.star{fill:currentColor;stroke:none}.star.off{opacity:.25}
 .reviews .btn{margin-top:22px}.muted{color:var(--mu);font-size:.9rem}
 .loc{display:grid;grid-template-columns:1fr 1.3fr;gap:48px;align-items:center}
 .addr{display:flex;gap:10px;margin:18px 0 8px;font-size:1.05rem}.addr .ic{color:var(--p);margin-top:4px}
