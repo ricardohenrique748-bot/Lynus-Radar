@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { dashboardMetricsSchema } from '@/features/dashboard/metrics'
 import { userMustChangePassword } from '@/providers/AuthProvider'
 import { safeNext } from '@/routes/guards'
+import { isChunkLoadError } from '../chunkReload'
 import { isLocalPreviewUrl, parseEnv, publicPreviewUrl } from '../env'
 import { toUserMessage } from '../errors'
 import { formatBRL, formatMonthKey, initials, ORG_SLUG_RE, slugify } from '../format'
@@ -60,6 +61,14 @@ describe('errors', () => {
       'A nova senha precisa ser diferente da senha temporária atual.',
     )
     expect(toUserMessage({ message: 'A organização precisa ter ao menos um owner', code: 'P0001' })).toContain('owner')
+  })
+})
+
+describe('isChunkLoadError', () => {
+  it('identifica erros de módulo dinâmico após novo deploy', () => {
+    expect(isChunkLoadError(new TypeError('Failed to fetch dynamically imported module: https://x/assets/DashboardPage-abc.js'))).toBe(true)
+    expect(isChunkLoadError(new Error('Importing a module script failed.'))).toBe(true)
+    expect(isChunkLoadError(new Error('Outro erro qualquer'))).toBe(false)
   })
 })
 

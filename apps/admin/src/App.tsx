@@ -1,11 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
+import { createBrowserRouter, Navigate, RouterProvider, useRouteError } from 'react-router'
 import { AppShell } from '@/components/layout/AppShell'
+import { Logo } from '@/components/layout/Logo'
+import { Button } from '@/components/ui'
 import { ForgotPasswordPage, LoginPage, ResetPasswordPage, SignupPage } from '@/features/auth/AuthPages'
 import { AcceptInvitationPage } from '@/features/invitations/AcceptInvitationPage'
 import { CreateOrganizationPage } from '@/features/onboarding/CreateOrganizationPage'
 import { OrganizationSettingsPage } from '@/features/settings/OrganizationSettingsPage'
 import { ProfileSettingsPage } from '@/features/settings/ProfileSettingsPage'
+import { isChunkLoadError, lazyRoute } from '@/lib/chunkReload'
 import { AuthProvider } from '@/providers/AuthProvider'
 import { GuestOnly, RequireAuth, RequireOrg } from '@/routes/guards'
 
@@ -15,64 +18,96 @@ const queryClient = new QueryClient({
   },
 })
 
+function RouteErrorFallback() {
+  const err = useRouteError()
+  const staleChunk = isChunkLoadError(err)
+  return (
+    <div className="grid min-h-dvh place-items-center bg-canvas px-6 py-12">
+      <div className="w-full max-w-md space-y-5 rounded-2xl border border-line bg-surface p-6 text-center shadow-2xl">
+        <div className="flex justify-center">
+          <Logo />
+        </div>
+        <div className="space-y-2">
+          <h1 className="font-display text-xl font-semibold text-ink">
+            {staleChunk ? 'Nova versão disponível' : 'Não foi possível carregar esta página'}
+          </h1>
+          <p className="text-sm text-ink-3">
+            {staleChunk
+              ? 'O painel foi atualizado enquanto esta aba estava aberta. Recarregue para continuar normalmente.'
+              : 'Verifique sua conexão com a internet e tente recarregar a página.'}
+          </p>
+        </div>
+        <Button size="lg" className="w-full" onClick={() => window.location.reload()}>
+          Recarregar página
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 const router = createBrowserRouter([
   {
-    element: <GuestOnly />,
+    errorElement: <RouteErrorFallback />,
     children: [
-      { path: '/entrar', element: <LoginPage /> },
-      { path: '/cadastro', element: <SignupPage /> },
-      { path: '/esqueci-senha', element: <ForgotPasswordPage /> },
-    ],
-  },
-  { path: '/redefinir-senha', element: <ResetPasswordPage /> },
-  { path: '/convite/:token', element: <AcceptInvitationPage /> },
-  {
-    path: '/p/:slug',
-    lazy: () => import('@/features/sites/PublicPreviewPage').then((m) => ({ Component: m.PublicPreviewPage })),
-  },
-  {
-    element: <RequireAuth />,
-    children: [
-      { path: '/organizacao/nova', element: <CreateOrganizationPage /> },
       {
-        element: <RequireOrg />,
+        element: <GuestOnly />,
         children: [
+          { path: '/entrar', element: <LoginPage /> },
+          { path: '/cadastro', element: <SignupPage /> },
+          { path: '/esqueci-senha', element: <ForgotPasswordPage /> },
+        ],
+      },
+      { path: '/redefinir-senha', element: <ResetPasswordPage /> },
+      { path: '/convite/:token', element: <AcceptInvitationPage /> },
+      {
+        path: '/p/:slug',
+        lazy: lazyRoute(() => import('@/features/sites/PublicPreviewPage').then((m) => ({ Component: m.PublicPreviewPage }))),
+      },
+      {
+        element: <RequireAuth />,
+        children: [
+          { path: '/organizacao/nova', element: <CreateOrganizationPage /> },
           {
-            element: <AppShell />,
+            element: <RequireOrg />,
             children: [
               {
-                path: '/',
-                lazy: () => import('@/features/dashboard/DashboardPage').then((m) => ({ Component: m.DashboardPage })),
+                element: <AppShell />,
+                children: [
+                  {
+                    path: '/',
+                    lazy: lazyRoute(() => import('@/features/dashboard/DashboardPage').then((m) => ({ Component: m.DashboardPage }))),
+                  },
+                  {
+                    path: '/radar',
+                    lazy: lazyRoute(() => import('@/features/radar/RadarPage').then((m) => ({ Component: m.RadarPage }))),
+                  },
+                  {
+                    path: '/empresas',
+                    lazy: lazyRoute(() => import('@/features/companies/CompaniesPage').then((m) => ({ Component: m.CompaniesPage }))),
+                  },
+                  {
+                    path: '/empresas/:id',
+                    lazy: lazyRoute(() => import('@/features/companies/CompanyPage').then((m) => ({ Component: m.CompanyPage }))),
+                  },
+                  {
+                    path: '/sites',
+                    lazy: lazyRoute(() => import('@/features/sites/SitesPage').then((m) => ({ Component: m.SitesPage }))),
+                  },
+                  {
+                    path: '/sites/:id',
+                    lazy: lazyRoute(() => import('@/features/sites/SiteEditorPage').then((m) => ({ Component: m.SiteEditorPage }))),
+                  },
+                  { path: '/configuracoes/organizacao', element: <OrganizationSettingsPage /> },
+                  { path: '/configuracoes/perfil', element: <ProfileSettingsPage /> },
+                ],
               },
-              {
-                path: '/radar',
-                lazy: () => import('@/features/radar/RadarPage').then((m) => ({ Component: m.RadarPage })),
-              },
-              {
-                path: '/empresas',
-                lazy: () => import('@/features/companies/CompaniesPage').then((m) => ({ Component: m.CompaniesPage })),
-              },
-              {
-                path: '/empresas/:id',
-                lazy: () => import('@/features/companies/CompanyPage').then((m) => ({ Component: m.CompanyPage })),
-              },
-              {
-                path: '/sites',
-                lazy: () => import('@/features/sites/SitesPage').then((m) => ({ Component: m.SitesPage })),
-              },
-              {
-                path: '/sites/:id',
-                lazy: () => import('@/features/sites/SiteEditorPage').then((m) => ({ Component: m.SiteEditorPage })),
-              },
-              { path: '/configuracoes/organizacao', element: <OrganizationSettingsPage /> },
-              { path: '/configuracoes/perfil', element: <ProfileSettingsPage /> },
             ],
           },
         ],
       },
+      { path: '*', element: <Navigate to="/" replace /> },
     ],
   },
-  { path: '*', element: <Navigate to="/" replace /> },
 ])
 
 export function App() {
