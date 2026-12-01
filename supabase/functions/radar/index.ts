@@ -29,7 +29,7 @@ import {
 
 // Só para testes locais (servidor falso do Google). Em produção fica no padrão.
 const PLACES_BASE_URL = Deno.env.get('GOOGLE_PLACES_BASE_URL') ?? 'https://places.googleapis.com'
-const DB_SCHEMA = Deno.env.get('SUPABASE_DB_SCHEMA') ?? 'public'
+const DB_SCHEMA = Deno.env.get('LYNUS_DB_SCHEMA') ?? Deno.env.get('SUPABASE_DB_SCHEMA') ?? 'public'
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -49,14 +49,15 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return fail(405, 'method_not_allowed', 'Use POST.')
 
   const authHeader = req.headers.get('Authorization')
-  if (!authHeader) return fail(401, 'unauthorized', 'Sessão ausente. Entre novamente.')
+  const jwt = authHeader?.replace(/^Bearer\s+/i, '').trim()
+  if (!authHeader || !jwt) return fail(401, 'unauthorized', 'Sessão ausente. Entre novamente.')
 
   const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
-    db: { schema: DB_SCHEMA },
+    db: { schema: DB_SCHEMA as 'public' },
     global: { headers: { Authorization: authHeader } },
     auth: { persistSession: false },
   })
-  const { data: userData, error: userError } = await supabase.auth.getUser()
+  const { data: userData, error: userError } = await supabase.auth.getUser(jwt)
   if (userError || !userData.user) return fail(401, 'unauthorized', 'Sessão expirada. Entre novamente.')
   const userId = userData.user.id
 

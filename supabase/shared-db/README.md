@@ -29,7 +29,6 @@ VITE_SUPABASE_SCHEMA=lynus
 ## 5. Edge Function `radar` (quando quiser buscar empresas no Google Places pela nuvem)
 ```bash
 npx supabase login
-npx supabase link --project-ref fehnfwifgxgcndncqohf
-npx supabase secrets set SUPABASE_DB_SCHEMA=lynus GOOGLE_MAPS_API_KEY=<sua-chave-google>
-npx supabase functions deploy radar
+npx supabase secrets set --project-ref fehnfwifgxgcndncqohf LYNUS_DB_SCHEMA=lynus GOOGLE_MAPS_API_KEY=<sua-chave-google>
+npx supabase functions deploy radar --project-ref fehnfwifgxgcndncqohf --no-verify-jwt
 ```
