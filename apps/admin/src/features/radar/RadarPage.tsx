@@ -14,6 +14,8 @@ import {
   useNiches,
   useRadarSearches,
   useRadarUsage,
+  sameCity,
+  useCities,
   useRunSearch,
   type SearchResult,
 } from './api'
@@ -56,6 +58,7 @@ function SearchForm({ orgId }: { orgId: string }) {
   const [formError, setFormError] = useState<string | null>(null)
   const [result, setResult] = useState<SearchResult | null>(null)
 
+  const cities = useCities(form.state)
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }))
   const isOther = form.niche === OTHER
   const maxCost = form.pages * PRICE_PER_CALL_USD
@@ -68,12 +71,15 @@ function SearchForm({ orgId }: { orgId: string }) {
     setResult(null)
     if (!form.niche) return setFormError('Escolha um nicho.')
     if (isOther && form.term.trim().length < 2) return setFormError('Digite o que procurar (ex.: "barbearia").')
-    if (form.city.trim().length < 2) return setFormError('Informe a cidade.')
+    if (!form.state) return setFormError('Escolha a UF.')
+    if (form.city.trim().length < 2) return setFormError('Escolha a cidade.')
+    const official = cities.data?.find((c) => sameCity(c, form.city))
+    if (cities.data && !official) return setFormError(`"${form.city.trim()}" não é uma cidade de ${form.state}. Escolha uma da lista.`)
     try {
       const r = await run.mutateAsync({
         niche_id: isOther ? null : form.niche,
         term: isOther ? form.term.trim() : form.term.trim() || null,
-        city: form.city.trim(),
+        city: official ?? form.city.trim(),
         state: form.state || null,
         neighborhood: form.neighborhood.trim() || null,
         max_pages: form.pages,
@@ -111,22 +117,42 @@ function SearchForm({ orgId }: { orgId: string }) {
               <Input id={id} aria-describedby={d} value={form.term} maxLength={80} onChange={(e) => set('term', e.target.value)} placeholder={isOther ? 'barbearia' : 'usar o padrão do nicho'} />
             )}
           </Field>
-          <Field label="Cidade">
-            {(id) => <Input id={id} value={form.city} maxLength={80} onChange={(e) => set('city', e.target.value)} placeholder="Goiânia" />}
-          </Field>
           <div className="grid grid-cols-[96px_1fr] gap-3">
             <Field label="UF">
               {(id) => (
-                <Select id={id} value={form.state} onChange={(e) => set('state', e.target.value)}>
+                <Select id={id} value={form.state} onChange={(e) => setForm((f) => ({ ...f, state: e.target.value, city: '' }))}>
                   <option value="">—</option>
                   {UFS.map((uf) => <option key={uf} value={uf}>{uf}</option>)}
                 </Select>
               )}
             </Field>
-            <Field label="Bairro (opcional)">
-              {(id) => <Input id={id} value={form.neighborhood} maxLength={80} onChange={(e) => set('neighborhood', e.target.value)} placeholder="Setor Bueno" />}
+            <Field
+              label="Cidade"
+              hint={cities.isLoading ? 'Carregando cidades…' : cities.error ? 'Lista do IBGE indisponível: digite o nome da cidade.' : undefined}
+            >
+              {(id, d) => (
+                <>
+                  <Input
+                    id={id}
+                    aria-describedby={d}
+                    list="radar-cities"
+                    autoComplete="off"
+                    value={form.city}
+                    maxLength={80}
+                    disabled={!form.state}
+                    onChange={(e) => set('city', e.target.value)}
+                    placeholder={form.state ? `Digite ou escolha (${cities.data?.length ?? '…'} cidades)` : 'Escolha a UF primeiro'}
+                  />
+                  <datalist id="radar-cities">
+                    {cities.data?.map((c) => <option key={c} value={c} />)}
+                  </datalist>
+                </>
+              )}
             </Field>
           </div>
+          <Field label="Bairro (opcional)">
+            {(id) => <Input id={id} value={form.neighborhood} maxLength={80} onChange={(e) => set('neighborhood', e.target.value)} placeholder="Ex.: Centro" />}
+          </Field>
           <Field label="Quantidade">
             {(id) => (
               <Select id={id} value={form.pages} onChange={(e) => set('pages', Number(e.target.value))}>

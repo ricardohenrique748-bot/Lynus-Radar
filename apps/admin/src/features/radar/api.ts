@@ -61,6 +61,30 @@ export function useNiches() {
   })
 }
 
+/* ------------------------------------------------------------------ cidades (IBGE, público e gratuito) */
+export function useCities(uf: string) {
+  return useQuery({
+    queryKey: ['ibge-cities', uf],
+    enabled: /^[A-Z]{2}$/.test(uf),
+    staleTime: Infinity,
+    gcTime: 60 * 60_000,
+    queryFn: async ({ signal }) => {
+      const res = await fetch(
+        `https://servicodados.ibge.gov.br/api/v1/localidades/estados/${uf}/municipios?orderBy=nome`,
+        { signal },
+      )
+      if (!res.ok) throw new Error('Não foi possível carregar as cidades do IBGE.')
+      const data = (await res.json()) as Array<{ nome: string }>
+      return data.map((c) => c.nome)
+    },
+  })
+}
+
+/** Compara nomes de cidade ignorando acentos e maiúsculas. */
+export const sameCity = (a: string, b: string) =>
+  a.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase() ===
+  b.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase()
+
 /* ------------------------------------------------------------------ gasto do mês */
 const usageSchema = z.object({
   limit_usd: z.coerce.number(),
