@@ -126,6 +126,9 @@ export interface SearchResult {
   search_id: string
   text_query: string
   results_count: number
+  /** Total devolvido pelo Google (antes do filtro de site). */
+  found_count?: number
+  skipped_with_site?: number
   new_companies: number
   updated_companies: number
   api_calls: number
@@ -139,6 +142,7 @@ export interface SearchParams {
   state: string | null
   neighborhood: string | null
   max_pages: number
+  skip_with_site: boolean
 }
 
 export function useRunSearch(orgId: string) {

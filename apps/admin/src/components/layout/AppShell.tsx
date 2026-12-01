@@ -1,5 +1,5 @@
 import { clsx } from 'clsx'
-import { Building2, ChevronsUpDown, LayoutDashboard, LogOut, Menu, Plus, Radar, Settings, Store, UserRound, X } from 'lucide-react'
+import { Building2, ChevronsUpDown, LayoutDashboard, LayoutTemplate, LogOut, Menu, Plus, Radar, Settings, Store, UserRound, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { initials } from '@/lib/format'
@@ -18,6 +18,10 @@ const NAV_GROUPS = [
       { to: '/radar', label: 'Radar', icon: Radar },
       { to: '/empresas', label: 'Empresas', icon: Store },
     ],
+  },
+  {
+    title: 'Produção',
+    items: [{ to: '/sites', label: 'Sites', icon: LayoutTemplate }],
   },
   {
     title: 'Configurações',

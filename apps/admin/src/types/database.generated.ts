@@ -988,6 +988,9 @@ isOneToOne: false
 "compute_opportunity_score":
 { Args: { "p_business_status": string,"p_has_phone": boolean,"p_rating": number,"p_reviews": number,"p_website_status": Database["public"]['Enums']["website_status"] }; Returns: number
                            },
+"create_generated_site":
+{ Args: { "p_company": string,"p_doc": Json,"p_slug": string }; Returns: string
+                           },
 "create_organization":
 { Args: { "p_name": string,"p_slug": string }; Returns: {
               "created_at": string,
@@ -1020,6 +1023,9 @@ isOneToOne: false
                            },
 "radar_month_usage":
 { Args: { "p_org": string }; Returns: Json
+                           },
+"save_site_version":
+{ Args: { "p_doc": Json,"p_note"?: string,"p_site": string }; Returns: number
                            },
 "shares_org_with":
 { Args: { "other": string }; Returns: boolean

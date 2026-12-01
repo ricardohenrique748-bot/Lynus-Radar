@@ -52,6 +52,14 @@ const router = createBrowserRouter([
                 path: '/empresas/:id',
                 lazy: () => import('@/features/companies/CompanyPage').then((m) => ({ Component: m.CompanyPage })),
               },
+              {
+                path: '/sites',
+                lazy: () => import('@/features/sites/SitesPage').then((m) => ({ Component: m.SitesPage })),
+              },
+              {
+                path: '/sites/:id',
+                lazy: () => import('@/features/sites/SiteEditorPage').then((m) => ({ Component: m.SiteEditorPage })),
+              },
               { path: '/configuracoes/organizacao', element: <OrganizationSettingsPage /> },
               { path: '/configuracoes/perfil', element: <ProfileSettingsPage /> },
             ],

@@ -1,0 +1,8 @@
+{
+  "name": "@lynus/site-kit",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Modelos, gerador e renderizador HTML dos sites (usado pelo painel e, na Etapa 5, pelo worker de publicação)",
+  "exports": { ".": "./src/index.ts" }
+}

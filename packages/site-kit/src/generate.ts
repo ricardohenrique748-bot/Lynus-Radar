@@ -1,0 +1,153 @@
+import { presetFor } from './presets'
+import type { CompanyInput, Section, SiteDoc } from './types'
+
+/** Gerador determinístico: mesma empresa + mesma semente = mesmo site. */
+function rng(seed: string) {
+  let h = 2166136261
+  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619)
+  return () => {
+    h += 0x6d2b79f5
+    let t = h
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+const pick = <T>(r: () => number, list: T[]): T => list[Math.floor(r() * list.length)]!
+
+/** Celular brasileiro → número para wa.me (55 + DDD + 9 dígitos). Fixo → null. */
+export function whatsappNumber(phone: string | null | undefined): string | null {
+  let d = (phone ?? '').replace(/\D/g, '')
+  if (d.startsWith('55') && d.length >= 12) d = d.slice(2)
+  if (d.startsWith('0')) d = d.slice(1)
+  if (d.length === 11 && d[2] === '9') return `55${d}`
+  return null
+}
+
+export function formatAddress(c: CompanyInput): string {
+  const line1 = [c.street, c.number].filter(Boolean).join(', ')
+  const cityUf = [c.city, c.state].filter(Boolean).join(' - ')
+  return [line1, c.neighborhood, cityUf, c.postal_code].filter(Boolean).join(' · ')
+}
+
+export function fill(template: string, c: CompanyInput): string {
+  const cidade = c.city ?? 'sua cidade'
+  const local = c.neighborhood && c.city ? `${c.neighborhood}, ${c.city}` : cidade
+  return template.replaceAll('{nome}', c.name).replaceAll('{local}', local).replaceAll('{cidade}', cidade)
+}
+
+export interface GenerateOptions {
+  nicheSlug: string | null
+  seed?: string
+}
+
+export function generateSite(company: CompanyInput, opts: GenerateOptions): SiteDoc {
+  const preset = presetFor(opts.nicheSlug)
+  const r = rng(`${company.name}|${opts.seed ?? ''}`)
+  const f = (t: string) => fill(t, company)
+  const paletteChoice = pick(r, preset.palettes)
+  const whatsapp = whatsappNumber(company.whatsapp) ?? whatsappNumber(company.phone)
+  const address = formatAddress(company)
+  const hasRating = company.google_rating !== null && (company.google_reviews_count ?? 0) > 0
+
+  let n = 0
+  const id = () => `s${++n}`
+
+  const sections: Section[] = [
+    { id: id(), type: 'header', variant: 'simple', visible: true, props: { name: company.name, cta_label: preset.ctaLabel } },
+    {
+      id: id(),
+      type: 'hero',
+      variant: pick(r, ['centered', 'split'] as const),
+      visible: true,
+      props: {
+        eyebrow: f(pick(r, preset.eyebrows)),
+        headline: f(pick(r, preset.headlines)),
+        subheadline: f(pick(r, preset.subheadlines)),
+        cta_label: preset.ctaLabel,
+      },
+    },
+    { id: id(), type: 'about', variant: 'default', visible: true, props: { title: 'Sobre nós', text: f(pick(r, preset.about)) } },
+    {
+      id: id(),
+      type: 'services',
+      variant: pick(r, ['grid', 'list'] as const),
+      visible: true,
+      props: {
+        title: preset.servicesTitle,
+        intro: f(preset.servicesIntro),
+        items: preset.services.map((s) => ({ title: f(s.title), text: f(s.text) })),
+      },
+    },
+    {
+      id: id(),
+      type: 'differentials',
+      variant: 'default',
+      visible: true,
+      props: { title: 'Por que escolher a gente', items: preset.differentials.map((s) => ({ title: f(s.title), text: f(s.text) })) },
+    },
+  ]
+
+  if (hasRating) {
+    sections.push({
+      id: id(),
+      type: 'reviews',
+      variant: 'default',
+      visible: true,
+      props: {
+        title: 'Quem conhece, recomenda',
+        rating: Number(company.google_rating),
+        count: company.google_reviews_count ?? 0,
+        text: 'Avaliação real dos clientes no Google.',
+        maps_url: company.google_maps_url,
+      },
+    })
+  }
+
+  if (address) {
+    sections.push({
+      id: id(),
+      type: 'location',
+      variant: company.street ? 'map' : 'simple',
+      visible: true,
+      props: { title: 'Onde estamos', address, hours_note: 'Consulte os horários de atendimento pelo telefone ou WhatsApp.' },
+    })
+  }
+
+  sections.push(
+    {
+      id: id(),
+      type: 'contact',
+      variant: 'default',
+      visible: true,
+      props: {
+        title: 'Fale com a gente',
+        text: f(preset.contactText),
+        phone: company.phone,
+        whatsapp,
+        instagram: company.instagram_url,
+        facebook: company.facebook_url,
+        cta_label: whatsapp ? 'Chamar no WhatsApp' : 'Ligar agora',
+      },
+    },
+    { id: id(), type: 'footer', variant: 'default', visible: true, props: { name: company.name, text: address } },
+  )
+
+  const cidade = company.city ? ` em ${company.city}` : ''
+  return {
+    schema: 1,
+    theme: {
+      preset: preset.slug,
+      paletteName: paletteChoice.name,
+      palette: { ...paletteChoice.palette },
+      fonts: { ...pick(r, preset.fonts) },
+      radius: preset.radius,
+    },
+    seo: {
+      title: `${company.name} | ${preset.label}${cidade}`.slice(0, 70),
+      description: f(pick(r, preset.about)).slice(0, 160),
+      lang: 'pt-BR',
+    },
+    sections,
+  }
+}

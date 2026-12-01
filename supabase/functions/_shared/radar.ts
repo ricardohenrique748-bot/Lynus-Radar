@@ -235,6 +235,8 @@ export interface SearchInput {
   state: string | null
   neighborhood: string | null
   max_pages: number
+  /** Quando true, empresas com site ativo (has_site) não são gravadas. */
+  skip_with_site: boolean
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -261,6 +263,6 @@ export function parseSearchInput(body: unknown): { ok: true; input: SearchInput 
   const max_pages = Number.isInteger(pages) ? Math.min(Math.max(pages, 1), MAX_PAGES) : 1
   return {
     ok: true,
-    input: { organization_id, niche_id, term, city, state, neighborhood: optText(b.neighborhood, 80), max_pages },
+    input: { organization_id, niche_id, term, city, state, neighborhood: optText(b.neighborhood, 80), max_pages, skip_with_site: b.skip_with_site === true },
   }
 }

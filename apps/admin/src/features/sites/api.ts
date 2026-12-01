@@ -1,0 +1,168 @@
+import { generateSite, validateDoc, type CompanyInput, type SiteDoc } from '@lynus/site-kit'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { slugify } from '@/lib/format'
+import { getSupabase } from '@/lib/supabase'
+import type { Json, Tables } from '@/types/database'
+
+export const MAX_BATCH = 10
+
+export const SITE_STATUS: Record<Tables<'generated_sites'>['status'], { label: string; tone: 'brand' | 'warning' | 'danger' | 'info' | 'neutral' }> = {
+  draft: { label: 'Rascunho', tone: 'neutral' },
+  generating: { label: 'Gerando', tone: 'info' },
+  review: { label: 'Em revisão', tone: 'warning' },
+  approved: { label: 'Aprovado', tone: 'brand' },
+  published: { label: 'Publicado', tone: 'brand' },
+  suspended: { label: 'Suspenso', tone: 'danger' },
+  archived: { label: 'Arquivado', tone: 'neutral' },
+}
+
+const COMPANY_FIELDS =
+  'id, name, neighborhood, city, state, street, number, postal_code, phone, whatsapp, instagram_url, facebook_url, google_rating, google_reviews_count, google_maps_url, google_primary_type, niche:niches(slug)'
+
+type CompanyForSite = CompanyInput & { id: string; google_primary_type: string | null; niche: { slug: string } | null }
+
+/** Nicho da empresa; sem nicho (busca por termo livre), tenta pelo tipo principal do Google. */
+async function nicheSlugFor(company: CompanyForSite): Promise<string | null> {
+  if (company.niche?.slug) return company.niche.slug
+  if (!company.google_primary_type) return null
+  const { data } = await getSupabase().from('niches').select('slug, google_place_types').eq('is_active', true)
+  return data?.find((n) => n.google_place_types.includes(company.google_primary_type!))?.slug ?? null
+}
+
+function toInput(c: CompanyForSite): CompanyInput {
+  return { ...c, google_rating: c.google_rating === null ? null : Number(c.google_rating) }
+}
+
+export async function buildDoc(company: CompanyForSite, seed?: string): Promise<SiteDoc> {
+  return generateSite(toInput(company), { nicheSlug: await nicheSlugFor(company), seed })
+}
+
+/* ------------------------------------------------------------------ gerar (1 ou em lote) */
+export function useGenerateSites(orgId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (companyIds: string[]) => {
+      if (companyIds.length === 0) throw new Error('Selecione ao menos uma empresa.')
+      if (companyIds.length > MAX_BATCH) throw new Error(`Gere no máximo ${MAX_BATCH} sites por vez.`)
+      const sb = getSupabase()
+      const { data, error } = await sb.from('companies').select(COMPANY_FIELDS).eq('organization_id', orgId).in('id', companyIds)
+      if (error) throw error
+      const results: Array<{ companyId: string; name: string; siteId?: string; error?: string }> = []
+      for (const company of (data ?? []) as unknown as CompanyForSite[]) {
+        try {
+          const doc = await buildDoc(company)
+          const { data: siteId, error: rpcErr } = await sb.rpc('create_generated_site', {
+            p_company: company.id,
+            p_slug: slugify(company.name, 50),
+            p_doc: doc as unknown as Json,
+          })
+          if (rpcErr) throw rpcErr
+          results.push({ companyId: company.id, name: company.name, siteId: siteId as string })
+        } catch (e) {
+          results.push({ companyId: company.id, name: company.name, error: e instanceof Error ? e.message : String(e) })
+        }
+      }
+      return results
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['org', orgId] }),
+  })
+}
+
+/* ------------------------------------------------------------------ listas */
+export function useSites(orgId: string) {
+  return useQuery({
+    queryKey: ['org', orgId, 'sites'],
+    queryFn: async () => {
+      const { data, error } = await getSupabase()
+        .from('generated_sites')
+        .select('id, name, slug, status, updated_at, company_id, current:site_versions!generated_sites_current_version_fk(version_number, snapshot)')
+        .eq('organization_id', orgId)
+        .neq('status', 'archived')
+        .order('updated_at', { ascending: false })
+        .limit(60)
+      if (error) throw error
+      return data
+    },
+  })
+}
+
+export function useCompanySites(orgId: string, companyId: string) {
+  return useQuery({
+    queryKey: ['org', orgId, 'company-sites', companyId],
+    queryFn: async () => {
+      const { data, error } = await getSupabase()
+        .from('generated_sites')
+        .select('id, slug, status, updated_at')
+        .eq('organization_id', orgId)
+        .eq('company_id', companyId)
+        .neq('status', 'archived')
+        .order('created_at', { ascending: false })
+      if (error) throw error
+      return data
+    },
+  })
+}
+
+/* ------------------------------------------------------------------ editor */
+export function useSite(orgId: string, siteId: string) {
+  return useQuery({
+    queryKey: ['org', orgId, 'site', siteId],
+    queryFn: async () => {
+      const sb = getSupabase()
+      const { data: site, error } = await sb
+        .from('generated_sites')
+        .select(`*, company:companies(${COMPANY_FIELDS}), current:site_versions!generated_sites_current_version_fk(version_number, snapshot)`)
+        .eq('organization_id', orgId)
+        .eq('id', siteId)
+        .maybeSingle()
+      if (error) throw error
+      if (!site) return null
+      const { data: versions, error: vErr } = await sb
+        .from('site_versions')
+        .select('id, version_number, note, created_at, snapshot')
+        .eq('site_id', siteId)
+        .order('version_number', { ascending: false })
+        .limit(30)
+      if (vErr) throw vErr
+      const snapshot = site.current?.snapshot
+      return {
+        site,
+        company: site.company as unknown as CompanyForSite | null,
+        doc: validateDoc(snapshot) ? snapshot : null,
+        versions: versions ?? [],
+      }
+    },
+  })
+}
+
+export function useSaveVersion(orgId: string, siteId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ doc, note }: { doc: SiteDoc; note?: string }) => {
+      const { data, error } = await getSupabase().rpc('save_site_version', {
+        p_site: siteId,
+        p_doc: doc as unknown as Json,
+        p_note: note ?? 'Edição manual',
+      })
+      if (error) throw error
+      return data
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['org', orgId] }),
+  })
+}
+
+export function useSiteStatus(orgId: string, siteId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (action: 'approve' | 'archive') => {
+      const { data: auth } = await getSupabase().auth.getUser()
+      const patch =
+        action === 'approve'
+          ? { status: 'approved' as const, approved_by: auth.user?.id ?? null, approved_at: new Date().toISOString() }
+          : { status: 'archived' as const }
+      const { error } = await getSupabase().from('generated_sites').update(patch).eq('id', siteId)
+      if (error) throw error
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['org', orgId] }),
+  })
+}

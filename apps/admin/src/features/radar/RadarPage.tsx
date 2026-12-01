@@ -54,7 +54,7 @@ function SearchForm({ orgId }: { orgId: string }) {
   const niches = useNiches()
   const usage = useRadarUsage(orgId)
   const run = useRunSearch(orgId)
-  const [form, setForm] = useState({ niche: '', term: '', city: '', state: '', neighborhood: '', pages: 1 })
+  const [form, setForm] = useState({ niche: '', term: '', city: '', state: '', neighborhood: '', pages: 1, skipWithSite: true })
   const [formError, setFormError] = useState<string | null>(null)
   const [result, setResult] = useState<SearchResult | null>(null)
 
@@ -83,6 +83,7 @@ function SearchForm({ orgId }: { orgId: string }) {
         state: form.state || null,
         neighborhood: form.neighborhood.trim() || null,
         max_pages: form.pages,
+        skip_with_site: form.skipWithSite,
       })
       setResult(r)
     } catch {
@@ -162,6 +163,18 @@ function SearchForm({ orgId }: { orgId: string }) {
               </Select>
             )}
           </Field>
+          <label className="flex cursor-pointer items-start gap-3 self-end rounded-xl border border-line bg-surface-2 px-3.5 py-2.5">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 accent-brand"
+              checked={form.skipWithSite}
+              onChange={(e) => set('skipWithSite', e.target.checked)}
+            />
+            <span className="text-sm">
+              <span className="font-medium text-ink">Só empresas sem site ativo</span>
+              <span className="block text-[11px] text-ink-3">Descarta quem já tem site no ar. Sites fora do ar e só redes sociais continuam.</span>
+            </span>
+          </label>
         </div>
 
         <aside className="flex flex-col justify-between gap-4 rounded-xl border border-line bg-surface-2 p-4">
@@ -202,6 +215,7 @@ function SearchForm({ orgId }: { orgId: string }) {
               <p>
                 <strong>{formatInt(result.results_count)}</strong> empresas encontradas para “{result.text_query}” —{' '}
                 {formatInt(result.new_companies)} novas, {formatInt(result.updated_companies)} já existiam (dados atualizados).
+                {!!result.skipped_with_site && ` ${formatInt(result.skipped_with_site)} com site ativo foram descartadas.`}
                 Custo estimado: {formatUSDPrecise(result.estimated_cost_usd)}.
               </p>
               {result.results_count > 0 && (

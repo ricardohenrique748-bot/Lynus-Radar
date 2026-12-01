@@ -171,12 +171,18 @@ async function handleSearch(supabase: SupabaseClient, userId: string, body: unkn
     })
 
     // 3) grava (deduplicando por place_id e por chave nome+cidade+telefone)
+    //    com skip_with_site, empresas com site ativo são descartadas (site fora do ar continua: é oportunidade)
     let created = 0
     let updated = 0
+    let skipped = 0
     const now = new Date().toISOString()
     for (let i = 0; i < items.length; i++) {
       const { fields } = items[i]
       const { status, check } = checks[i]
+      if (input.skip_with_site && status === 'has_site') {
+        skipped++
+        continue
+      }
       const companyId = await upsertCompany(supabase, input.organization_id, fields, status, now, {
         niche_id: input.niche_id,
         radar_search_id: search.id,
@@ -187,11 +193,14 @@ async function handleSearch(supabase: SupabaseClient, userId: string, body: unkn
       await recordSources(supabase, input.organization_id, companyId.id, fields, check)
     }
 
-    await finish({ status: 'completed', results_count: items.length, new_companies: created })
+    const saved = items.length - skipped
+    await finish({ status: 'completed', results_count: saved, new_companies: created })
     return json({
       search_id: search.id,
       text_query: textQuery,
-      results_count: items.length,
+      results_count: saved,
+      found_count: items.length,
+      skipped_with_site: skipped,
       new_companies: created,
       updated_companies: updated,
       api_calls: apiCalls,

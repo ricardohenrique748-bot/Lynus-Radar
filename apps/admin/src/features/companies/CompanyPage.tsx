@@ -1,12 +1,13 @@
-import { ArrowLeft, ExternalLink, Globe, MapPin, Phone, RefreshCw, Star } from 'lucide-react'
+import { ArrowLeft, ExternalLink, Globe, LayoutTemplate, MapPin, Phone, RefreshCw, Star } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Spinner } from '@/components/ui'
 import { toUserMessage } from '@/lib/errors'
 import { formatInt } from '@/lib/format'
 import { useCurrentOrg, useOrg } from '@/providers/OrgProvider'
 import { RadarError, useCompany, useRecheckWebsite, WEBSITE_STATUS } from '../radar/api'
 import { scoreBreakdown } from '../radar/score'
+import { SITE_STATUS, useCompanySites, useGenerateSites } from '../sites/api'
 import { ScorePill } from './CompaniesPage'
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -29,6 +30,14 @@ export function CompanyPage() {
   const { can } = useOrg()
   const { data, isLoading, error } = useCompany(organization.id, id)
   const recheck = useRecheckWebsite(organization.id, id)
+  const sites = useCompanySites(organization.id, id)
+  const generate = useGenerateSites(organization.id)
+  const navigate = useNavigate()
+
+  async function onGenerate() {
+    const [r] = await generate.mutateAsync([id]).catch(() => [])
+    if (r?.siteId) navigate(`/sites/${r.siteId}`)
+  }
 
   if (isLoading) return <div className="grid place-items-center py-24"><Spinner className="size-6" /></div>
   if (error) return <Alert>{toUserMessage(error)}</Alert>
@@ -74,6 +83,11 @@ export function CompanyPage() {
             </a>
           )}
           {can('write') && (
+            <Button loading={generate.isPending} icon={<LayoutTemplate className="size-4" />} onClick={() => void onGenerate()}>
+              {sites.data && sites.data.length > 0 ? 'Gerar outro site' : 'Gerar site'}
+            </Button>
+          )}
+          {can('write') && (
             <Button variant="secondary" loading={recheck.isPending} icon={<RefreshCw className="size-4" />} onClick={() => recheck.mutate()}>
               Verificar site novamente
             </Button>
@@ -81,6 +95,18 @@ export function CompanyPage() {
         </div>
       </header>
 
+      {generate.error && <Alert>{toUserMessage(generate.error)}</Alert>}
+      {generate.data?.[0]?.error && <Alert>Não foi possível gerar o site: {generate.data[0].error}</Alert>}
+      {sites.data && sites.data.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-ink-3">
+          Sites desta empresa:
+          {sites.data.map((st) => (
+            <Link key={st.id} to={`/sites/${st.id}`} className="inline-flex items-center gap-1.5 rounded-full border border-line-strong px-3 py-1 text-xs text-ink-2 hover:text-ink">
+              {st.slug} <Badge tone={SITE_STATUS[st.status].tone}>{SITE_STATUS[st.status].label}</Badge>
+            </Link>
+          ))}
+        </div>
+      )}
       {recheck.error && <Alert>{recheck.error instanceof RadarError ? recheck.error.message : toUserMessage(recheck.error)}</Alert>}
       {recheck.data && (
         <Alert tone="success">

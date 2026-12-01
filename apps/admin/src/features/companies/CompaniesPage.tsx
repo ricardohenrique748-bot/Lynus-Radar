@@ -1,14 +1,15 @@
 import { clsx } from 'clsx'
-import { Building2, ChevronLeft, ChevronRight, MapPin, Star, X } from 'lucide-react'
+import { Building2, ChevronLeft, ChevronRight, LayoutTemplate, MapPin, Star, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Alert, Badge, Button, Card, EmptyState, Input, Select, Spinner } from '@/components/ui'
 import { toUserMessage } from '@/lib/errors'
 import { formatInt } from '@/lib/format'
-import { useCurrentOrg } from '@/providers/OrgProvider'
+import { useCurrentOrg, useOrg } from '@/providers/OrgProvider'
 import type { WebsiteStatus } from '@/types/database'
 import { COMPANIES_PAGE_SIZE, useCompanies, useNiches, WEBSITE_STATUS, type CompanyFilters } from '../radar/api'
 import { scoreTone } from '../radar/score'
+import { MAX_BATCH, useGenerateSites } from '../sites/api'
 
 const STATUS_OPTIONS = Object.entries(WEBSITE_STATUS) as Array<[WebsiteStatus, { label: string }]>
 
@@ -47,6 +48,21 @@ export function CompaniesPage() {
   }
 
   const { data, isLoading, isFetching, error } = useCompanies(organization.id, filters)
+  const { can } = useOrg()
+  const canWrite = can('write')
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const generate = useGenerateSites(organization.id)
+  const toggle = (cid: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(cid)) next.delete(cid)
+      else if (next.size < MAX_BATCH) next.add(cid)
+      return next
+    })
+  async function generateSelected() {
+    await generate.mutateAsync([...selected]).catch(() => undefined)
+    setSelected(new Set())
+  }
   const pages = data ? Math.ceil(data.total / COMPANIES_PAGE_SIZE) : 0
 
   return (
@@ -86,6 +102,29 @@ export function CompaniesPage() {
 
       {error && <Alert>{toUserMessage(error)}</Alert>}
 
+      {canWrite && selected.size > 0 && (
+        <div className="sticky top-16 z-10 flex flex-wrap items-center gap-3 rounded-xl border border-brand/30 bg-surface-2 px-4 py-3 text-sm shadow-xl lg:top-4">
+          <span className="text-ink">{selected.size} selecionada(s)</span>
+          <span className="text-xs text-ink-3">máximo {MAX_BATCH} por vez</span>
+          <div className="ml-auto flex gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Limpar</Button>
+            <Button size="sm" icon={<LayoutTemplate className="size-4" />} loading={generate.isPending} onClick={() => void generateSelected()}>
+              {generate.isPending ? 'Gerando sites…' : `Gerar ${selected.size} site(s)`}
+            </Button>
+          </div>
+        </div>
+      )}
+      {generate.error && <Alert>{toUserMessage(generate.error)}</Alert>}
+      {generate.data && (
+        <Alert tone={generate.data.some((r) => r.error) ? 'danger' : 'success'}>
+          {generate.data.filter((r) => r.siteId).length} site(s) gerado(s).{' '}
+          <Link to="/sites" className="font-medium underline">Ver sites</Link>
+          {generate.data.filter((r) => r.error).map((r) => (
+            <span key={r.companyId} className="block text-xs">Falhou: {r.name} — {r.error}</span>
+          ))}
+        </Alert>
+      )}
+
       <Card className="overflow-hidden">
         {isLoading && <div className="grid place-items-center py-16"><Spinner /></div>}
         {data && data.rows.length === 0 && (
@@ -100,7 +139,8 @@ export function CompaniesPage() {
             <table className="w-full min-w-[860px] text-sm">
               <thead>
                 <tr className="border-b border-line text-left text-[11px] uppercase tracking-wider text-ink-3">
-                  <th className="px-5 py-2.5 font-medium">Nota</th>
+                  {canWrite && <th className="w-10 pl-5"><span className="sr-only">Selecionar</span></th>}
+                  <th className="px-3 py-2.5 font-medium">Nota</th>
                   <th className="px-3 py-2.5 font-medium">Empresa</th>
                   <th className="px-3 py-2.5 font-medium">Local</th>
                   <th className="px-3 py-2.5 font-medium">Site</th>
@@ -114,7 +154,14 @@ export function CompaniesPage() {
                   const closed = c.business_status && c.business_status !== 'OPERATIONAL'
                   return (
                     <tr key={c.id} className="border-b border-line/60 last:border-0 hover:bg-surface-2/60">
-                      <td className="px-5 py-3"><ScorePill score={c.opportunity_score} /></td>
+                      {canWrite && (
+                        <td className="pl-5">
+                          <input type="checkbox" aria-label={`Selecionar ${c.name}`} checked={selected.has(c.id)}
+                            disabled={!selected.has(c.id) && selected.size >= MAX_BATCH} onChange={() => toggle(c.id)}
+                            className="size-4 accent-brand" />
+                        </td>
+                      )}
+                      <td className="px-3 py-3"><ScorePill score={c.opportunity_score} /></td>
                       <td className="px-3 py-3">
                         <Link to={`/empresas/${c.id}`} className="font-medium text-ink hover:text-brand-strong">{c.name}</Link>
                         <p className="text-xs text-ink-3">
