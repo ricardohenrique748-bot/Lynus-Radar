@@ -1,5 +1,5 @@
 import { clsx } from 'clsx'
-import { Building2, ChevronLeft, ChevronRight, LayoutTemplate, MapPin, Star, X } from 'lucide-react'
+import { Building2, CheckCircle2, ChevronLeft, ChevronRight, LayoutTemplate, MapPin, RotateCcw, Star, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Alert, Badge, Button, Card, EmptyState, Input, Select, Spinner } from '@/components/ui'
@@ -7,7 +7,15 @@ import { toUserMessage } from '@/lib/errors'
 import { formatInt } from '@/lib/format'
 import { useCurrentOrg, useOrg } from '@/providers/OrgProvider'
 import type { WebsiteStatus } from '@/types/database'
-import { COMPANIES_PAGE_SIZE, useCompanies, useNiches, WEBSITE_STATUS, type CompanyFilters } from '../radar/api'
+import {
+  COMPANIES_PAGE_SIZE,
+  useCompanies,
+  useNiches,
+  useSetCompaniesCompleted,
+  WEBSITE_STATUS,
+  type CompanyFilters,
+  type CompanyProgressFilter,
+} from '../radar/api'
 import { scoreTone } from '../radar/score'
 import { MAX_BATCH, useGenerateSites } from '../sites/api'
 
@@ -24,6 +32,7 @@ export function CompaniesPage() {
     nicheId: params.get('nicho') ?? '',
     city: params.get('cidade') ?? '',
     searchId: params.get('pesquisa') ?? '',
+    progress: (params.get('progresso') as CompanyProgressFilter | null) ?? '',
     page: Math.max(0, Number(params.get('p') ?? 0) || 0),
   }
 
@@ -52,6 +61,9 @@ export function CompaniesPage() {
   const canWrite = can('write')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const generate = useGenerateSites(organization.id)
+  const setCompleted = useSetCompaniesCompleted(organization.id)
+  const [togglingId, setTogglingId] = useState<string | null>(null)
+
   const toggle = (cid: string) =>
     setSelected((prev) => {
       const next = new Set(prev)
@@ -59,10 +71,31 @@ export function CompaniesPage() {
       else if (next.size < MAX_BATCH) next.add(cid)
       return next
     })
+
   async function generateSelected() {
     await generate.mutateAsync([...selected]).catch(() => undefined)
     setSelected(new Set())
   }
+
+  const selectedRows = (data?.rows ?? []).filter((r) => selected.has(r.id))
+  const allSelectedDone = selectedRows.length > 0 && selectedRows.every((r) => r.lead?.[0]?.stage === 'won')
+
+  async function toggleSelectedDone() {
+    await setCompleted.mutateAsync({ companyIds: [...selected], completed: !allSelectedDone }).catch(() => undefined)
+    setSelected(new Set())
+  }
+
+  async function toggleOneDone(companyId: string, currentlyDone: boolean) {
+    setTogglingId(companyId)
+    try {
+      await setCompleted.mutateAsync({ companyIds: [companyId], completed: !currentlyDone })
+    } catch {
+      // erro exibido em setCompleted.error
+    } finally {
+      setTogglingId(null)
+    }
+  }
+
   const pages = data ? Math.ceil(data.total / COMPANIES_PAGE_SIZE) : 0
 
   return (
@@ -79,7 +112,7 @@ export function CompaniesPage() {
       </header>
 
       <Card className="p-4">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <Input aria-label="Buscar por nome" placeholder="Buscar por nome…" value={q} onChange={(e) => setQ(e.target.value)} />
           <Input aria-label="Cidade" placeholder="Cidade" value={city} onChange={(e) => setCity(e.target.value)} />
           <Select aria-label="Situação do site" value={filters.status} onChange={(e) => update({ site: e.target.value })}>
@@ -89,6 +122,11 @@ export function CompaniesPage() {
           <Select aria-label="Nicho" value={filters.nicheId} onChange={(e) => update({ nicho: e.target.value })}>
             <option value="">Todos os nichos</option>
             {niches.data?.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
+          </Select>
+          <Select aria-label="Progresso" value={filters.progress} onChange={(e) => update({ progresso: e.target.value })}>
+            <option value="">Todas (pendentes e concluídas)</option>
+            <option value="open">Somente pendentes</option>
+            <option value="done">Somente concluídas</option>
           </Select>
         </div>
         {filters.searchId && (
@@ -101,13 +139,23 @@ export function CompaniesPage() {
       </Card>
 
       {error && <Alert>{toUserMessage(error)}</Alert>}
+      {setCompleted.error && <Alert>{toUserMessage(setCompleted.error)}</Alert>}
 
       {canWrite && selected.size > 0 && (
         <div className="sticky top-16 z-10 flex flex-wrap items-center gap-3 rounded-xl border border-brand/30 bg-surface-2 px-4 py-3 text-sm shadow-xl lg:top-4">
           <span className="text-ink">{selected.size} selecionada(s)</span>
           <span className="text-xs text-ink-3">máximo {MAX_BATCH} por vez</span>
-          <div className="ml-auto flex gap-2">
+          <div className="ml-auto flex flex-wrap gap-2">
             <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Limpar</Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={allSelectedDone ? <RotateCcw className="size-4" /> : <CheckCircle2 className="size-4 text-brand-strong" />}
+              loading={setCompleted.isPending && togglingId === null}
+              onClick={() => void toggleSelectedDone()}
+            >
+              {allSelectedDone ? 'Reabrir selecionadas' : 'Marcar como concluído'}
+            </Button>
             <Button size="sm" icon={<LayoutTemplate className="size-4" />} loading={generate.isPending} onClick={() => void generateSelected()}>
               {generate.isPending ? 'Gerando sites…' : `Gerar ${selected.size} site(s)`}
             </Button>
@@ -129,14 +177,14 @@ export function CompaniesPage() {
         {isLoading && <div className="grid place-items-center py-16"><Spinner /></div>}
         {data && data.rows.length === 0 && (
           <EmptyState icon={<Building2 className="size-5" />} title="Nenhuma empresa encontrada">
-            {filters.q || filters.city || filters.status || filters.nicheId || filters.searchId
+            {filters.q || filters.city || filters.status || filters.nicheId || filters.searchId || filters.progress
               ? 'Nenhuma empresa corresponde aos filtros.'
               : 'Rode uma busca no Radar para trazer empresas do Google Maps.'}
           </EmptyState>
         )}
         {data && data.rows.length > 0 && (
           <div className={clsx('overflow-x-auto transition-opacity', isFetching && 'opacity-60')}>
-            <table className="w-full min-w-[860px] text-sm">
+            <table className="w-full min-w-[960px] text-sm">
               <thead>
                 <tr className="border-b border-line text-left text-[11px] uppercase tracking-wider text-ink-3">
                   {canWrite && <th className="w-10 pl-5"><span className="sr-only">Selecionar</span></th>}
@@ -145,15 +193,24 @@ export function CompaniesPage() {
                   <th className="px-3 py-2.5 font-medium">Local</th>
                   <th className="px-3 py-2.5 font-medium">Site</th>
                   <th className="px-3 py-2.5 font-medium">Google</th>
-                  <th className="px-5 py-2.5 font-medium">Telefone</th>
+                  <th className="px-3 py-2.5 font-medium">Telefone</th>
+                  <th className="px-5 py-2.5 text-right font-medium">Status</th>
                 </tr>
               </thead>
               <tbody>
                 {data.rows.map((c) => {
                   const st = WEBSITE_STATUS[c.website_status]
                   const closed = c.business_status && c.business_status !== 'OPERATIONAL'
+                  const done = c.lead?.[0]?.stage === 'won'
+                  const busy = togglingId === c.id
                   return (
-                    <tr key={c.id} className="border-b border-line/60 last:border-0 hover:bg-surface-2/60">
+                    <tr
+                      key={c.id}
+                      className={clsx(
+                        'border-b border-line/60 last:border-0 transition-colors hover:bg-surface-2/60',
+                        done && 'bg-brand-soft/15',
+                      )}
+                    >
                       {canWrite && (
                         <td className="pl-5">
                           <input type="checkbox" aria-label={`Selecionar ${c.name}`} checked={selected.has(c.id)}
@@ -163,7 +220,11 @@ export function CompaniesPage() {
                       )}
                       <td className="px-3 py-3"><ScorePill score={c.opportunity_score} /></td>
                       <td className="px-3 py-3">
-                        <Link to={`/empresas/${c.id}`} className="font-medium text-ink hover:text-brand-strong">{c.name}</Link>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link to={`/empresas/${c.id}`} className={clsx('font-medium hover:text-brand-strong', done ? 'text-ink-2 line-through decoration-brand/50' : 'text-ink')}>
+                            {c.name}
+                          </Link>
+                        </div>
                         <p className="text-xs text-ink-3">
                           {c.niche?.name ?? 'Sem nicho'}
                           {closed && <span className="ml-2 text-danger">fechada</span>}
@@ -189,7 +250,30 @@ export function CompaniesPage() {
                           </a>
                         )}
                       </td>
-                      <td className="whitespace-nowrap px-5 py-3 text-ink-2">{c.phone ?? '—'}</td>
+                      <td className="whitespace-nowrap px-3 py-3 text-ink-2">{c.phone ?? '—'}</td>
+                      <td className="whitespace-nowrap px-5 py-3 text-right">
+                        {canWrite ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void toggleOneDone(c.id, done)}
+                            title={done ? 'Clique para desmarcar como concluído' : 'Marcar empresa como concluída'}
+                            className={clsx(
+                              'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50',
+                              done
+                                ? 'border-brand/40 bg-brand-soft text-brand-strong hover:border-line-strong hover:bg-surface-3 hover:text-ink-2'
+                                : 'border-line-strong bg-surface-2 text-ink-3 hover:border-brand/40 hover:bg-brand-soft hover:text-brand-strong',
+                            )}
+                          >
+                            <CheckCircle2 className="size-3.5" />
+                            {busy ? 'Salvando…' : done ? 'Concluído' : 'Concluir'}
+                          </button>
+                        ) : done ? (
+                          <Badge tone="brand">Concluído</Badge>
+                        ) : (
+                          <span className="text-xs text-ink-3">Pendente</span>
+                        )}
+                      </td>
                     </tr>
                   )
                 })}

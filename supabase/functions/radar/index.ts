@@ -29,6 +29,7 @@ import {
 
 // Só para testes locais (servidor falso do Google). Em produção fica no padrão.
 const PLACES_BASE_URL = Deno.env.get('GOOGLE_PLACES_BASE_URL') ?? 'https://places.googleapis.com'
+const DB_SCHEMA = Deno.env.get('SUPABASE_DB_SCHEMA') ?? 'public'
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -51,6 +52,7 @@ Deno.serve(async (req) => {
   if (!authHeader) return fail(401, 'unauthorized', 'Sessão ausente. Entre novamente.')
 
   const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+    db: { schema: DB_SCHEMA },
     global: { headers: { Authorization: authHeader } },
     auth: { persistSession: false },
   })

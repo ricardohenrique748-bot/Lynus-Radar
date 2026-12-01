@@ -5,6 +5,8 @@ const envSchema = z.object({
   VITE_SUPABASE_ANON_KEY: z.string().min(20, 'VITE_SUPABASE_ANON_KEY ausente ou inválida'),
   /** "true" quando o provedor Google está configurado no Supabase Auth. */
   VITE_AUTH_GOOGLE: z.enum(['true', 'false']).optional(),
+  /** Schema Postgres usado pelo app ("public" por padrão; "lynus" em bancos compartilhados). */
+  VITE_SUPABASE_SCHEMA: z.enum(['public', 'lynus']).optional(),
   /** Domínio público opcional onde as prévias /p/:slug ficam acessíveis (ex.: https://app.seudominio.com.br). */
   VITE_PUBLIC_PREVIEW_URL: z.url({ message: 'VITE_PUBLIC_PREVIEW_URL deve ser uma URL válida' }).optional().or(z.literal('')),
 })

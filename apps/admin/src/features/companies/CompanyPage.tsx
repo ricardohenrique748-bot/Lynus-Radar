@@ -1,4 +1,4 @@
-import { ArrowLeft, ExternalLink, Globe, LayoutTemplate, MapPin, MessageCircle, Phone, RefreshCw, Star } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, ExternalLink, Globe, LayoutTemplate, MapPin, MessageCircle, Phone, RefreshCw, RotateCcw, Star } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Spinner } from '@/components/ui'
@@ -7,7 +7,7 @@ import { formatBrPhone } from '@/features/outreach/whatsapp'
 import { toUserMessage } from '@/lib/errors'
 import { formatInt } from '@/lib/format'
 import { useCurrentOrg, useOrg } from '@/providers/OrgProvider'
-import { RadarError, useCompany, useRecheckWebsite, WEBSITE_STATUS } from '../radar/api'
+import { RadarError, useCompany, useRecheckWebsite, useSetCompaniesCompleted, WEBSITE_STATUS } from '../radar/api'
 import { scoreBreakdown } from '../radar/score'
 import { SITE_STATUS, useCompanySites, useGenerateSites } from '../sites/api'
 import { ScorePill } from './CompaniesPage'
@@ -34,6 +34,7 @@ export function CompanyPage() {
   const recheck = useRecheckWebsite(organization.id, id)
   const sites = useCompanySites(organization.id, id)
   const generate = useGenerateSites(organization.id)
+  const setCompleted = useSetCompaniesCompleted(organization.id)
   const navigate = useNavigate()
   const [whatsappOpen, setWhatsappOpen] = useState(false)
 
@@ -54,6 +55,7 @@ export function CompanyPage() {
 
   const c = data.company
   const st = WEBSITE_STATUS[c.website_status]
+  const isDone = c.lead?.[0]?.stage === 'won'
   const score = scoreBreakdown({ ...c, google_rating: c.google_rating === null ? null : Number(c.google_rating) })
   const address = [
     [c.street, c.number].filter(Boolean).join(', '),
@@ -74,11 +76,22 @@ export function CompanyPage() {
           <h1 className="font-display text-2xl font-semibold text-ink">{c.name}</h1>
           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-ink-3">
             <Badge tone={st.tone}>{st.label}</Badge>
+            {isDone && <Badge tone="brand">Concluído</Badge>}
             {c.niche?.name && <span>{c.niche.name}</span>}
             {c.business_status && c.business_status !== 'OPERATIONAL' && <Badge tone="danger">Fechada no Google</Badge>}
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          {can('write') && (
+            <Button
+              variant={isDone ? 'ghost' : 'secondary'}
+              loading={setCompleted.isPending}
+              icon={isDone ? <RotateCcw className="size-4" /> : <CheckCircle2 className="size-4 text-brand-strong" />}
+              onClick={() => setCompleted.mutate({ companyIds: [c.id], completed: !isDone })}
+            >
+              {isDone ? 'Reabrir' : 'Marcar como concluído'}
+            </Button>
+          )}
           <Button variant="secondary" icon={<MessageCircle className="size-4 text-brand-strong" />} onClick={() => setWhatsappOpen(true)}>
             Enviar no WhatsApp
           </Button>
@@ -102,6 +115,7 @@ export function CompanyPage() {
       </header>
 
       {generate.error && <Alert>{toUserMessage(generate.error)}</Alert>}
+      {setCompleted.error && <Alert>{toUserMessage(setCompleted.error)}</Alert>}
       {generate.data?.[0]?.error && <Alert>Não foi possível gerar o site: {generate.data[0].error}</Alert>}
       {sites.data && sites.data.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 text-sm text-ink-3">

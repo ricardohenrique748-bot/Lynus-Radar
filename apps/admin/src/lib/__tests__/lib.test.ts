@@ -42,7 +42,7 @@ describe('env', () => {
     expect(parseEnv({}).ok).toBe(false)
     expect(parseEnv({ VITE_SUPABASE_URL: 'https://SEU-PROJETO.supabase.co', VITE_SUPABASE_ANON_KEY: 'x'.repeat(40) }).ok).toBe(false)
     expect(parseEnv({ VITE_SUPABASE_URL: 'https://abc.supabase.co', VITE_SUPABASE_ANON_KEY: 'x'.repeat(40) }).ok).toBe(true)
-    expect(parseEnv({ VITE_SUPABASE_URL: 'https://abc.supabase.co', VITE_SUPABASE_ANON_KEY: 'x'.repeat(40), VITE_PUBLIC_PREVIEW_URL: 'https://app.lynus.com.br' }).ok).toBe(true)
+    expect(parseEnv({ VITE_SUPABASE_URL: 'https://abc.supabase.co', VITE_SUPABASE_ANON_KEY: 'x'.repeat(40), VITE_SUPABASE_SCHEMA: 'lynus', VITE_PUBLIC_PREVIEW_URL: 'https://app.lynus.com.br' }).ok).toBe(true)
   })
   it('monta e identifica links públicos x localhost', () => {
     expect(publicPreviewUrl('cirp-clinicas', 'https://app.lynus.com.br/')).toBe('https://app.lynus.com.br/p/cirp-clinicas')

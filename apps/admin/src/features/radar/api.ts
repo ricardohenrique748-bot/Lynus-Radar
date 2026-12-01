@@ -155,12 +155,15 @@ export function useRunSearch(orgId: string) {
 }
 
 /* ------------------------------------------------------------------ empresas */
+export type CompanyProgressFilter = '' | 'open' | 'done'
+
 export interface CompanyFilters {
   q: string
   status: WebsiteStatus | ''
   nicheId: string
   city: string
   searchId: string
+  progress: CompanyProgressFilter
   page: number
 }
 
@@ -169,10 +172,25 @@ export function useCompanies(orgId: string, f: CompanyFilters) {
     queryKey: ['org', orgId, 'companies', f],
     placeholderData: keepPreviousData,
     queryFn: async () => {
-      let query = getSupabase()
+      const sb = getSupabase()
+      let wonIds: string[] | null = null
+      if (f.progress === 'done' || f.progress === 'open') {
+        const { data: wonRows, error: wonErr } = await sb
+          .from('leads')
+          .select('company_id')
+          .eq('organization_id', orgId)
+          .eq('stage', 'won')
+        if (wonErr) throw wonErr
+        wonIds = (wonRows ?? []).map((r) => r.company_id)
+        if (f.progress === 'done' && wonIds.length === 0) {
+          return { rows: [], total: 0 }
+        }
+      }
+
+      let query = sb
         .from('companies')
         .select(
-          'id, name, city, state, neighborhood, phone, website_url, instagram_url, website_status, google_rating, google_reviews_count, opportunity_score, google_maps_url, business_status, created_at, niche:niches(name)',
+          'id, name, city, state, neighborhood, phone, website_url, instagram_url, website_status, google_rating, google_reviews_count, opportunity_score, google_maps_url, business_status, created_at, niche:niches(name), lead:leads(id, stage, won_at)',
           { count: 'exact' },
         )
         .eq('organization_id', orgId)
@@ -181,6 +199,8 @@ export function useCompanies(orgId: string, f: CompanyFilters) {
       if (f.status) query = query.eq('website_status', f.status)
       if (f.nicheId) query = query.eq('niche_id', f.nicheId)
       if (f.searchId) query = query.eq('radar_search_id', f.searchId)
+      if (f.progress === 'done' && wonIds) query = query.in('id', wonIds)
+      if (f.progress === 'open' && wonIds && wonIds.length > 0) query = query.not('id', 'in', `(${wonIds.join(',')})`)
       const from = f.page * COMPANIES_PAGE_SIZE
       const { data, error, count } = await query
         .order('opportunity_score', { ascending: false, nullsFirst: false })
@@ -202,13 +222,45 @@ export function useCompany(orgId: string, id: string) {
     queryFn: async () => {
       const sb = getSupabase()
       const [company, sources] = await Promise.all([
-        sb.from('companies').select('*, niche:niches(name), search:radar_searches(id, params, created_at)').eq('organization_id', orgId).eq('id', id).maybeSingle(),
+        sb
+          .from('companies')
+          .select('*, niche:niches(name), search:radar_searches(id, params, created_at), lead:leads(id, stage, won_at)')
+          .eq('organization_id', orgId)
+          .eq('id', id)
+          .maybeSingle(),
         sb.from('business_sources').select('*').eq('company_id', id).order('fetched_at', { ascending: false }).limit(30),
       ])
       if (company.error) throw company.error
       if (sources.error) throw sources.error
       return { company: company.data, sources: sources.data }
     },
+  })
+}
+
+/** Marca uma ou várias empresas como concluídas (`leads.stage = 'won'`) ou reabre (`analyzed`). */
+export function useSetCompaniesCompleted(orgId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ companyIds, completed }: { companyIds: string[]; completed: boolean }) => {
+      if (companyIds.length === 0) return
+      const sb = getSupabase()
+      const { data: auth } = await sb.auth.getUser()
+      const userId = auth.user?.id ?? null
+      const now = new Date().toISOString()
+
+      const rows = companyIds.map((company_id) => ({
+        organization_id: orgId,
+        company_id,
+        stage: (completed ? 'won' : 'analyzed') as 'won' | 'analyzed',
+        won_at: completed ? now : null,
+        owner_id: userId,
+        created_by: userId,
+      }))
+
+      const { error } = await sb.from('leads').upsert(rows, { onConflict: 'organization_id,company_id' })
+      if (error) throw error
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['org', orgId] }),
   })
 }
 
