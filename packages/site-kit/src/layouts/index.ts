@@ -1,10 +1,16 @@
 import type { SiteDoc } from '../types'
 import { renderAtelier } from './atelier'
+import { renderBento } from './bento'
 import { renderClassico } from './classico'
 import { renderEditorial } from './editorial'
 import { renderExecutivo } from './executivo'
+import { renderFluido } from './fluido'
+import { renderGaleria } from './galeria'
+import { renderManchete } from './manchete'
 import { renderNoturno } from './noturno'
+import { renderRota } from './rota'
 import { renderSuico } from './suico'
+import { renderTerminal } from './terminal'
 
 export interface LayoutDef {
   id: string
@@ -15,7 +21,7 @@ export interface LayoutDef {
   render(doc: SiteDoc): string
 }
 
-/** 6 layouts modernos, cada um com cena viva exclusiva em Motion 14 + Canvas 2D. */
+/** 12 layouts modernos, cada um com cena viva exclusiva em Motion 14 + Canvas 2D. */
 export const LAYOUTS: LayoutDef[] = [
   {
     id: 'classico',
@@ -76,6 +82,66 @@ export const LAYOUTS: LayoutDef[] = [
       { heading: 'DM Sans', body: 'Inter' },
     ],
     render: renderNoturno,
+  },
+  {
+    id: 'bento',
+    label: 'Mosaico Bento',
+    description: 'Grade bento com blocos de serviços, nota e cidade sobre constelação que reage ao cursor',
+    fonts: [
+      { heading: 'Bricolage Grotesque', body: 'Inter' },
+      { heading: 'Outfit', body: 'Inter' },
+    ],
+    render: renderBento,
+  },
+  {
+    id: 'fluido',
+    label: 'Aurora Fluida',
+    description: 'Gradiente líquido em tela cheia que segue o cursor, título gigante e vidro fosco',
+    fonts: [
+      { heading: 'Sora', body: 'Inter' },
+      { heading: 'Syne', body: 'Inter' },
+    ],
+    render: renderFluido,
+  },
+  {
+    id: 'manchete',
+    label: 'Manchete Bold',
+    description: 'Pôster neo-brutalista com letras enormes, selo girando e letreiros que aceleram no scroll',
+    fonts: [
+      { heading: 'Archivo', body: 'Inter' },
+      { heading: 'Unbounded', body: 'DM Sans' },
+    ],
+    render: renderManchete,
+  },
+  {
+    id: 'rota',
+    label: 'Rota Viva',
+    description: 'Mapa estilizado com veículo percorrendo as paradas e serviços como etapas',
+    fonts: [
+      { heading: 'Manrope', body: 'Inter' },
+      { heading: 'Archivo', body: 'Inter' },
+    ],
+    render: renderRota,
+  },
+  {
+    id: 'terminal',
+    label: 'Terminal Neon',
+    description: 'Tech escuro com janela de terminal executando os serviços e chuva neon',
+    fonts: [
+      { heading: 'Space Grotesk', body: 'Inter' },
+      { heading: 'Sora', body: 'Inter' },
+    ],
+    render: renderTerminal,
+  },
+  {
+    id: 'galeria',
+    label: 'Galeria Minimal',
+    description: 'Editorial de galeria: serifa grande, foto com luzes flutuantes e faixa lateral de serviços',
+    fonts: [
+      { heading: 'Cormorant Garamond', body: 'Inter' },
+      { heading: 'Fraunces', body: 'Manrope' },
+    ],
+    render: renderGaleria,
   },
 ]
 

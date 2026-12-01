@@ -241,6 +241,27 @@ function escapeLike(s: string) {
   return s.replace(/[\\%_]/g, (c) => `\\${c}`)
 }
 
+/** Nomes e cidades já cadastrados, para as listas de sugestão dos filtros de Empresas. */
+export function useCompanyFilterOptions(orgId: string) {
+  return useQuery({
+    queryKey: ['org', orgId, 'company-filter-options'],
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await getSupabase()
+        .from('companies')
+        .select('name, city')
+        .eq('organization_id', orgId)
+        .order('name')
+        .limit(3000)
+      if (error) throw error
+      const collator = new Intl.Collator('pt-BR', { sensitivity: 'base' })
+      const uniq = (values: Array<string | null>) =>
+        [...new Map(values.filter((v): v is string => Boolean(v?.trim())).map((v) => [v.trim().toLocaleLowerCase('pt-BR'), v.trim()])).values()].sort(collator.compare)
+      return { names: uniq((data ?? []).map((r) => r.name)), cities: uniq((data ?? []).map((r) => r.city)) }
+    },
+  })
+}
+
 export function useCompany(orgId: string, id: string) {
   return useQuery({
     queryKey: ['org', orgId, 'company', id],

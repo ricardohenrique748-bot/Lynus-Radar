@@ -60,10 +60,10 @@ async function generateOptsFor(company: CompanyForSite, choice: SegmentChoice) {
 
 export async function buildDoc(
   company: CompanyForSite,
-  opts: { seed?: string; layout?: string; segment?: SegmentChoice } = {},
+  opts: { seed?: string; layout?: string; style?: string | null; segment?: SegmentChoice } = {},
 ): Promise<SiteDoc> {
   const { presetSlug: _p, ...g } = await generateOptsFor(company, opts.segment ?? null)
-  return generateSite(toInput(company), { ...g, seed: opts.seed, layout: opts.layout })
+  return generateSite(toInput(company), { ...g, seed: opts.seed, layout: opts.layout, style: opts.style })
 }
 
 /** Modelo que seria usado automaticamente para a empresa (sugestão inicial na escolha do segmento). */

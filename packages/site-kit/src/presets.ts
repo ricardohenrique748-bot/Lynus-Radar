@@ -49,7 +49,7 @@ export const PRESETS: NichePreset[] = [
   {
     slug: 'clinicas',
     label: 'Clínica e consultório',
-    layouts: ['classico', 'editorial', 'suico', 'executivo'],
+    layouts: ['classico', 'editorial', 'suico', 'executivo', 'bento', 'galeria', 'fluido'],
     palettes: [
       { name: 'Azul clínico', palette: light('#1b4d7a', '#3a7ca5', '#ffffff', '#f4f7fa') },
       { name: 'Verde clínica', palette: light('#1d6352', '#3c8c78', '#ffffff', '#f3f8f6') },
@@ -91,7 +91,7 @@ export const PRESETS: NichePreset[] = [
   {
     slug: 'barbearias',
     label: 'Barbearia',
-    layouts: ['noturno', 'editorial', 'suico', 'atelier'],
+    layouts: ['noturno', 'editorial', 'suico', 'atelier', 'manchete', 'terminal', 'galeria'],
     palettes: [
       { name: 'Bronze', palette: dark('#9e6b3b', '#c69a6b', '#131211', '#1c1a18') },
       { name: 'Grafite', palette: light('#232a32', '#8f653b', '#faf8f4', '#f0ece4', '#181818') },
@@ -134,7 +134,7 @@ export const PRESETS: NichePreset[] = [
   {
     slug: 'saloes',
     label: 'Salão de beleza',
-    layouts: ['atelier', 'editorial', 'classico'],
+    layouts: ['atelier', 'editorial', 'classico', 'galeria', 'fluido', 'bento'],
     palettes: [
       { name: 'Terracota suave', palette: light('#8c4a50', '#b87a80', '#fcfaf8', '#f5efec', '#221b1c') },
       { name: 'Nude quente', palette: light('#7c5840', '#b28c70', '#fbf9f6', '#f2ece4', '#241e19') },
@@ -177,7 +177,7 @@ export const PRESETS: NichePreset[] = [
   {
     slug: 'restaurantes',
     label: 'Restaurante',
-    layouts: ['editorial', 'atelier', 'noturno', 'classico'],
+    layouts: ['editorial', 'atelier', 'noturno', 'classico', 'galeria', 'manchete', 'bento'],
     palettes: [
       { name: 'Terracota', palette: light('#963b24', '#c27438', '#fcfaf5', '#f3ede3', '#231b16') },
       { name: 'Oliva', palette: light('#47572c', '#9c7838', '#faf9f4', '#efede2', '#1f2218') },
@@ -219,7 +219,7 @@ export const PRESETS: NichePreset[] = [
   {
     slug: 'oficinas',
     label: 'Oficina mecânica',
-    layouts: ['suico', 'executivo', 'noturno', 'classico'],
+    layouts: ['suico', 'executivo', 'noturno', 'classico', 'terminal', 'manchete', 'rota', 'bento'],
     palettes: [
       { name: 'Azul técnico', palette: light('#1e3f6e', '#c97a16', '#ffffff', '#f4f6f9') },
       { name: 'Grafite e cobre', palette: dark('#c8641e', '#e39a54', '#121417', '#1b1e23') },
@@ -262,7 +262,7 @@ export const PRESETS: NichePreset[] = [
   {
     slug: 'academias',
     label: 'Academia',
-    layouts: ['noturno', 'suico', 'executivo'],
+    layouts: ['noturno', 'suico', 'executivo', 'manchete', 'terminal', 'fluido', 'bento'],
     palettes: [
       { name: 'Chumbo e verde', palette: dark('#2c8c5b', '#6bbf8e', '#111413', '#191e1c') },
       { name: 'Carvão e terracota', palette: dark('#c94a2b', '#e6886c', '#121213', '#1c1c1e') },
@@ -304,7 +304,7 @@ export const PRESETS: NichePreset[] = [
   {
     slug: 'logistica',
     label: 'Transporte e logística',
-    layouts: ['executivo', 'suico', 'noturno', 'classico'],
+    layouts: ['rota', 'executivo', 'suico', 'noturno', 'bento', 'manchete', 'terminal', 'classico'],
     palettes: [
       { name: 'Azul rodovia', palette: light('#163d6b', '#e08a1e', '#ffffff', '#f3f6f9') },
       { name: 'Grafite e âmbar', palette: dark('#e0952a', '#f2b65c', '#111317', '#1a1d22', '#14161a') },
@@ -347,7 +347,7 @@ export const PRESETS: NichePreset[] = [
   {
     slug: 'generico',
     label: 'Negócio local',
-    layouts: ['classico', 'suico', 'executivo', 'editorial', 'atelier', 'noturno'],
+    layouts: ['classico', 'suico', 'executivo', 'editorial', 'atelier', 'noturno', 'bento', 'fluido', 'manchete', 'rota', 'terminal', 'galeria'],
     palettes: [
       { name: 'Verde sóbrio', palette: light('#1e5b41', '#4b8f71', '#ffffff', '#f4f7f5') },
       { name: 'Azul marinho', palette: light('#1d3e6e', '#4b74ab', '#ffffff', '#f4f6f9') },
@@ -449,4 +449,10 @@ export const FONT_CHOICES = [
   'Fraunces',
   'DM Serif Display',
   'Montserrat',
+  'Space Grotesk',
+  'Bricolage Grotesque',
+  'Syne',
+  'Unbounded',
+  'Archivo',
+  'Sora',
 ]

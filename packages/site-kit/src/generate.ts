@@ -1,6 +1,7 @@
 import { layoutById, LAYOUTS } from './layouts'
 import { detectMotif } from './motifs'
 import { customPreset, presetFor } from './presets'
+import { styleById, stylePalette } from './styles'
 import type { CompanyInput, Section, SiteDoc } from './types'
 
 /** Gerador determinístico: mesma empresa + mesma semente = mesmo site. */
@@ -49,6 +50,8 @@ export interface GenerateOptions {
   segment?: string | null
   /** `nicheSlug` foi escolhido pelo usuário (não detectado): o tipo do Google não decide o tema visual. */
   nicheChosen?: boolean
+  /** Estilo visual do catálogo (paleta + fonte de título); sem ele, usa as paletas do nicho. */
+  style?: string | null
 }
 
 export function generateSite(company: CompanyInput, opts: GenerateOptions): SiteDoc {
@@ -57,6 +60,7 @@ export function generateSite(company: CompanyInput, opts: GenerateOptions): Site
   const r = rng(`${company.name}|${opts.seed ?? ''}`)
   const f = (t: string) => fill(t, company)
   const paletteChoice = pick(r, preset.palettes)
+  const style = styleById(opts.style)
 
   const preferredPool = LAYOUTS.filter((l) => preset.layouts.includes(l.id))
   const pool = (preferredPool.length ? preferredPool : LAYOUTS).filter((l) => !opts.avoidLayouts?.includes(l.id))
@@ -153,13 +157,15 @@ export function generateSite(company: CompanyInput, opts: GenerateOptions): Site
   )
 
   const cidade = company.city ? ` em ${company.city}` : ''
+  const baseFonts = { ...pick(r, layout.fonts) }
   return {
     schema: 1,
     theme: {
       preset: preset.slug,
-      paletteName: paletteChoice.name,
-      palette: { ...paletteChoice.palette },
-      fonts: { ...pick(r, layout.fonts) },
+      paletteName: style ? style.label : paletteChoice.name,
+      palette: style ? stylePalette(style) : { ...paletteChoice.palette },
+      fonts: style?.heading ? { ...baseFonts, heading: style.heading } : baseFonts,
+      ...(style ? { style: style.id } : {}),
       radius: preset.radius,
       layout: layout.id,
       // segmento escolhido manda: o tipo do Google só vale quando o modelo veio da detecção automática

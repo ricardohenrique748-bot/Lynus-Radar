@@ -20,6 +20,8 @@ export interface Theme {
   segment?: string
   /** O modelo (`preset`) foi escolhido pelo usuário: regenerações mantêm o mesmo segmento. */
   presetLocked?: boolean
+  /** Estilo do catálogo de templates (paleta + fonte de título), ex.: "oceano". */
+  style?: string
   /** Reservado por compatibilidade com versões antigas. */
   motif?: string
   /** Layout visual (classico, editorial, suico, atelier, noturno, executivo). */

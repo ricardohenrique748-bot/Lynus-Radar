@@ -1,3 +1,5 @@
+import { EXTRA_SCENES_JS } from './motion-scenes-extra'
+
 /**
  * Motor de cenas vivas em Motion 14 + Canvas 2D.
  * Inspirado em interfaces editoriais interativas (estilo Reachable / 21st.dev):
@@ -684,5 +686,6 @@ if (stage) {
     };
     cycle(); setInterval(cycle, 3800);
   }
+${EXTRA_SCENES_JS}
 }
 </script>`

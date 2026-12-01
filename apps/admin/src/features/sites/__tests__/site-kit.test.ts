@@ -10,6 +10,10 @@ import {
   presetFor,
   renderSite,
   safeHref,
+  STYLES,
+  TEMPLATES,
+  FONT_CHOICES,
+  parseTemplateId,
   validateDoc,
   whatsappNumber,
   type CompanyInput,
@@ -170,9 +174,9 @@ describe('site-kit — renderizador com Motion 14 e segurança', () => {
   })
 })
 
-describe('site-kit — 6 layouts com cenas vivas únicas e compatibilidade', () => {
-  it('cada um dos 6 layouts traz uma cena Motion+Canvas própria e distinta', () => {
-    expect(LAYOUTS.length).toBe(6)
+describe('site-kit — 12 layouts com cenas vivas únicas e compatibilidade', () => {
+  it('cada um dos 12 layouts traz uma cena Motion+Canvas própria e distinta', () => {
+    expect(LAYOUTS.length).toBe(12)
     const scenes = new Set<string>()
     const bodies = new Set<string>()
     for (const l of LAYOUTS) {
@@ -192,8 +196,8 @@ describe('site-kit — 6 layouts com cenas vivas únicas e compatibilidade', () 
       scenes.add(m![1]!)
       bodies.add(html.slice(html.indexOf('<body>'), html.indexOf('<body>') + 400))
     }
-    expect(scenes.size).toBe(6)
-    expect(bodies.size).toBe(6)
+    expect(scenes.size).toBe(12)
+    expect(bodies.size).toBe(12)
   })
 
   it('escolhe fotografia curada determinística por empresa e nicho', () => {
@@ -226,5 +230,35 @@ describe('site-kit — 6 layouts com cenas vivas únicas e compatibilidade', () 
     doc.theme.layout = 'brutal'
     const html = renderSite(doc)
     expect(html).toContain('data-scene="agenda"')
+  })
+})
+
+describe('site-kit — catálogo de templates (layout × estilo)', () => {
+  it('tem mais de 300 templates únicos e todos renderizam', () => {
+    expect(TEMPLATES.length).toBe(LAYOUTS.length * STYLES.length)
+    expect(TEMPLATES.length).toBeGreaterThan(300)
+    expect(new Set(TEMPLATES.map((t) => t.id)).size).toBe(TEMPLATES.length)
+    for (const st of STYLES) {
+      expect(st.primary).toMatch(/^#[0-9a-f]{6}$/i)
+      expect(st.accent).toMatch(/^#[0-9a-f]{6}$/i)
+      if (st.heading) expect(FONT_CHOICES).toContain(st.heading)
+    }
+    for (const t of TEMPLATES) {
+      const doc = generateSite(company, { nicheSlug: 'clinicas', layout: t.layout, style: t.style })
+      expect(validateDoc(doc), t.id).toBe(true)
+      const html = renderSite(doc)
+      expect(html, t.id).not.toContain('undefined')
+      expect(html, t.id).toContain(STYLES.find((s) => s.id === t.style)!.primary)
+    }
+  })
+
+  it('aplica paleta e fonte do estilo e guarda o estilo no tema', () => {
+    const doc = generateSite(company, { nicheSlug: 'clinicas', layout: 'rota', style: 'terracota' })
+    expect(doc.theme.style).toBe('terracota')
+    expect(doc.theme.palette.primary).toBe('#b5532f')
+    expect(doc.theme.fonts.heading).toBe('Fraunces')
+    expect(parseTemplateId('rota:terracota')).toEqual({ layout: 'rota', style: 'terracota' })
+    expect(parseTemplateId('xx:nada')).toEqual({ layout: 'classico', style: null })
+    expect(generateSite(company, { nicheSlug: 'clinicas', style: 'inexistente' }).theme.style).toBeUndefined()
   })
 })

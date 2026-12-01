@@ -10,6 +10,7 @@ import type { WebsiteStatus } from '@/types/database'
 import {
   COMPANIES_PAGE_SIZE,
   useCompanies,
+  useCompanyFilterOptions,
   useNiches,
   useSetCompaniesCompleted,
   WEBSITE_STATUS,
@@ -28,6 +29,7 @@ export function CompaniesPage() {
   const { organization } = useCurrentOrg()
   const [params, setParams] = useSearchParams()
   const niches = useNiches()
+  const filterOptions = useCompanyFilterOptions(organization.id)
 
   const filters: CompanyFilters = {
     q: params.get('q') ?? '',
@@ -121,8 +123,17 @@ export function CompaniesPage() {
 
       <Card className="p-4">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <Input aria-label="Buscar por nome" placeholder="Buscar por nome…" value={q} onChange={(e) => setQ(e.target.value)} />
-          <Input aria-label="Cidade" placeholder="Cidade" value={city} onChange={(e) => setCity(e.target.value)} />
+          {/* lista + campo: sugere o que já existe e aceita qualquer texto */}
+          <Input aria-label="Buscar por nome" placeholder="Buscar por nome…" list="companies-name-options" autoComplete="off"
+            value={q} onChange={(e) => setQ(e.target.value)} />
+          <datalist id="companies-name-options">
+            {filterOptions.data?.names.map((n) => <option key={n} value={n} />)}
+          </datalist>
+          <Input aria-label="Cidade" placeholder="Cidade" list="companies-city-options" autoComplete="off"
+            value={city} onChange={(e) => setCity(e.target.value)} />
+          <datalist id="companies-city-options">
+            {filterOptions.data?.cities.map((c) => <option key={c} value={c} />)}
+          </datalist>
           <Select aria-label="Situação do site" value={filters.status} onChange={(e) => update({ site: e.target.value })}>
             <option value="">Todas as situações</option>
             {STATUS_OPTIONS.map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
