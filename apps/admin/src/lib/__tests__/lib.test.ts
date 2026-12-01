@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { dashboardMetricsSchema } from '@/features/dashboard/metrics'
+import { userMustChangePassword } from '@/providers/AuthProvider'
 import { safeNext } from '@/routes/guards'
 import { isLocalPreviewUrl, parseEnv, publicPreviewUrl } from '../env'
 import { toUserMessage } from '../errors'
@@ -55,7 +56,19 @@ describe('env', () => {
 describe('errors', () => {
   it('traduz erros conhecidos', () => {
     expect(toUserMessage({ message: 'Invalid login credentials' })).toBe('E-mail ou senha incorretos.')
+    expect(toUserMessage({ message: 'New password should be different from the old password.' })).toBe(
+      'A nova senha precisa ser diferente da senha temporária atual.',
+    )
     expect(toUserMessage({ message: 'A organização precisa ter ao menos um owner', code: 'P0001' })).toContain('owner')
+  })
+})
+
+describe('userMustChangePassword', () => {
+  it('exige troca de senha apenas quando must_change_password === true', () => {
+    expect(userMustChangePassword({ user_metadata: { must_change_password: true } } as never)).toBe(true)
+    expect(userMustChangePassword({ user_metadata: { must_change_password: false } } as never)).toBe(false)
+    expect(userMustChangePassword({ user_metadata: {} } as never)).toBe(false)
+    expect(userMustChangePassword(null)).toBe(false)
   })
 })
 

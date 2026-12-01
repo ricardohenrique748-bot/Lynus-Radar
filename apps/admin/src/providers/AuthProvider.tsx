@@ -8,12 +8,18 @@ interface AuthContextValue {
   loading: boolean
   /** true quando o usuário chegou pelo link de redefinição de senha */
   recoveryMode: boolean
-  signIn(email: string, password: string): Promise<void>
+  /** true quando a conta foi criada com senha temporária e precisa ser alterada no 1º acesso */
+  mustChangePassword: boolean
+  signIn(email: string, password: string): Promise<{ mustChangePassword: boolean }>
   signInWithGoogle(redirectPath?: string): Promise<void>
   signUp(email: string, password: string, fullName: string, redirectPath?: string): Promise<{ needsConfirmation: boolean }>
   sendPasswordReset(email: string): Promise<void>
   updatePassword(password: string): Promise<void>
   signOut(): Promise<void>
+}
+
+export function userMustChangePassword(user: User | null | undefined): boolean {
+  return user?.user_metadata?.must_change_password === true
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -49,9 +55,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user: session?.user ?? null,
       loading,
       recoveryMode,
+      mustChangePassword: userMustChangePassword(session?.user),
       async signIn(email, password) {
-        const { error } = await supabase.auth.signInWithPassword({ email, password })
+        const { data, error } = await supabase.auth.signInWithPassword({ email, password })
         if (error) throw error
+        return { mustChangePassword: userMustChangePassword(data.user) }
       },
       async signInWithGoogle(redirectPath = '/') {
         const { error } = await supabase.auth.signInWithOAuth({
@@ -79,9 +87,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (error) throw error
       },
       async updatePassword(password) {
-        const { error } = await supabase.auth.updateUser({ password })
+        const { data, error } = await supabase.auth.updateUser({
+          password,
+          data: { must_change_password: false },
+        })
         if (error) throw error
         setRecoveryMode(false)
+        if (data.user) {
+          setSession((prev) => (prev ? { ...prev, user: data.user } : prev))
+        }
       },
       async signOut() {
         await supabase.auth.signOut()

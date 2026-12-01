@@ -6,13 +6,17 @@ import { OrgProvider, useOrg } from '@/providers/OrgProvider'
 
 /** Exige sessão. Redireciona para /entrar preservando o destino. */
 export function RequireAuth() {
-  const { user, loading, recoveryMode } = useAuth()
+  const { user, loading, recoveryMode, mustChangePassword } = useAuth()
   const location = useLocation()
   if (loading) return <FullPageSpinner />
-  if (recoveryMode) return <Navigate to="/redefinir-senha" replace />
   if (!user) {
     const next = encodeURIComponent(location.pathname + location.search)
     return <Navigate to={`/entrar?next=${next}`} replace />
+  }
+  if (recoveryMode || mustChangePassword) {
+    const dest = safeNext(location.pathname + location.search)
+    const to = dest !== '/' ? `/redefinir-senha?next=${encodeURIComponent(dest)}` : '/redefinir-senha'
+    return <Navigate to={to} replace />
   }
   return (
     <OrgProvider>
@@ -38,12 +42,16 @@ export function RequireOrg() {
 
 /** Páginas públicas de autenticação: quem já está logado vai para o destino. */
 export function GuestOnly() {
-  const { user, loading, recoveryMode } = useAuth()
+  const { user, loading, recoveryMode, mustChangePassword } = useAuth()
   const location = useLocation()
   if (loading) return <FullPageSpinner />
-  if (user && !recoveryMode) {
-    const next = new URLSearchParams(location.search).get('next')
-    return <Navigate to={safeNext(next)} replace />
+  if (user) {
+    const next = safeNext(new URLSearchParams(location.search).get('next'))
+    if (recoveryMode || mustChangePassword) {
+      const to = next !== '/' ? `/redefinir-senha?next=${encodeURIComponent(next)}` : '/redefinir-senha'
+      return <Navigate to={to} replace />
+    }
+    return <Navigate to={next} replace />
   }
   return <Outlet />
 }

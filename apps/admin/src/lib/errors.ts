@@ -12,6 +12,7 @@ export function toUserMessage(error: unknown): string {
     [/email not confirmed/i, 'Confirme seu e-mail antes de entrar. Verifique sua caixa de entrada.'],
     [/user already registered/i, 'Já existe uma conta com este e-mail.'],
     [/password should be at least/i, 'A senha precisa ter pelo menos 8 caracteres.'],
+    [/new password should be different/i, 'A nova senha precisa ser diferente da senha temporária atual.'],
     [/rate limit|too many requests/i, 'Muitas tentativas. Aguarde alguns minutos e tente novamente.'],
     [/failed to fetch|network/i, 'Não foi possível conectar ao servidor. Verifique sua conexão.'],
     [/organizations_slug_key|duplicate key.*slug/i, 'Este identificador já está em uso. Escolha outro.'],

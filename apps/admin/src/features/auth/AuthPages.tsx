@@ -113,7 +113,12 @@ export function LoginPage() {
       if (remember) window.localStorage.setItem(SAVED_EMAIL_KEY, parsed.data.email)
       else window.localStorage.removeItem(SAVED_EMAIL_KEY)
 
-      await signIn(parsed.data.email, parsed.data.password)
+      const { mustChangePassword } = await signIn(parsed.data.email, parsed.data.password)
+      if (mustChangePassword) {
+        const to = next !== '/' ? `/redefinir-senha?next=${encodeURIComponent(next)}` : '/redefinir-senha'
+        navigate(to, { replace: true })
+        return
+      }
       if (remember) void offerBrowserSavePassword(parsed.data.email, parsed.data.password)
       navigate(next, { replace: true })
     } catch (err) {
@@ -307,14 +312,17 @@ export function ForgotPasswordPage() {
   )
 }
 
-/* ------------------------------------------------------------------ Nova senha (link do e-mail) */
+/* ------------------------------------------------------------------ Nova senha (link do e-mail ou 1º acesso) */
 export function ResetPasswordPage() {
-  const { updatePassword, user, loading } = useAuth()
+  const { updatePassword, signOut, user, loading, mustChangePassword } = useAuth()
+  const [params] = useSearchParams()
   const navigate = useNavigate()
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const next = safeNext(params.get('next'))
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
@@ -325,7 +333,10 @@ export function ResetPasswordPage() {
     setBusy(true)
     try {
       await updatePassword(parsed.data)
-      navigate('/', { replace: true })
+      if (user?.email && getRememberPreference()) {
+        void offerBrowserSavePassword(user.email, parsed.data)
+      }
+      navigate(next, { replace: true })
     } catch (err) {
       setError(toUserMessage(err))
     } finally {
@@ -343,16 +354,71 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <AuthLayout title="Crie uma nova senha">
-      <form onSubmit={onSubmit} className="space-y-4" noValidate>
+    <AuthLayout
+      title={mustChangePassword ? 'Defina sua nova senha' : 'Crie uma nova senha'}
+      subtitle={
+        mustChangePassword
+          ? 'Você entrou com uma senha temporária. Crie uma nova senha pessoal para continuar.'
+          : undefined
+      }
+    >
+      <form onSubmit={onSubmit} method="post" autoComplete="on" className="space-y-4" noValidate>
         {error && <Alert>{error}</Alert>}
+        {user?.email && (
+          <input type="email" name="username" autoComplete="username" value={user.email} readOnly className="hidden" aria-hidden />
+        )}
         <Field label="Nova senha" hint="Mínimo de 8 caracteres, com letras e números.">
-          {(id, d) => <Input id={id} aria-describedby={d} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />}
+          {(id, d) => (
+            <div className="relative">
+              <Input
+                id={id}
+                name="new-password"
+                aria-describedby={d}
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="pr-10"
+                autoFocus
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-ink-3 hover:text-ink-2"
+              >
+                {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              </button>
+            </div>
+          )}
         </Field>
         <Field label="Confirmar senha">
-          {(id) => <Input id={id} type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}
+          {(id) => (
+            <Input
+              id={id}
+              name="confirm-password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="new-password"
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+            />
+          )}
         </Field>
-        <Button type="submit" size="lg" className="w-full" loading={busy}>Salvar nova senha</Button>
+        <Button type="submit" size="lg" className="w-full" loading={busy}>
+          Salvar nova senha e entrar
+        </Button>
+        {mustChangePassword && (
+          <p className="text-center text-xs text-ink-3">
+            Conectado como <span className="text-ink-2">{user?.email}</span> ·{' '}
+            <button
+              type="button"
+              onClick={() => void signOut().then(() => navigate('/entrar', { replace: true }))}
+              className="text-brand-strong hover:underline"
+            >
+              Sair
+            </button>
+          </p>
+        )}
       </form>
     </AuthLayout>
   )
