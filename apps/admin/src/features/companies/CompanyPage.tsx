@@ -9,7 +9,8 @@ import { formatInt } from '@/lib/format'
 import { useCurrentOrg, useOrg } from '@/providers/OrgProvider'
 import { RadarError, useCompany, useRecheckWebsite, useSetCompaniesCompleted, WEBSITE_STATUS } from '../radar/api'
 import { scoreBreakdown } from '../radar/score'
-import { SITE_STATUS, useCompanySites, useGenerateSites } from '../sites/api'
+import { SITE_STATUS, useCompanySites, useGenerateSites, useSuggestedPreset, type SegmentChoice } from '../sites/api'
+import { SegmentModal } from '../sites/SegmentModal'
 import { ScorePill } from './CompaniesPage'
 import { LEAD_STAGES, type LeadStage } from './prospecting'
 import { ProspectingCard } from './ProspectingPanel'
@@ -39,9 +40,12 @@ export function CompanyPage() {
   const setCompleted = useSetCompaniesCompleted(organization.id)
   const navigate = useNavigate()
   const [whatsappOpen, setWhatsappOpen] = useState(false)
+  const [segmentOpen, setSegmentOpen] = useState(false)
+  const suggested = useSuggestedPreset(organization.id, segmentOpen ? id : null)
 
-  async function onGenerate() {
-    const [r] = await generate.mutateAsync([id]).catch(() => [])
+  async function onGenerate(segment: SegmentChoice) {
+    const [r] = await generate.mutateAsync({ companyIds: [id], segment }).catch(() => [])
+    setSegmentOpen(false)
     if (r?.siteId) navigate(`/sites/${r.siteId}`)
   }
 
@@ -107,7 +111,7 @@ export function CompanyPage() {
             </a>
           )}
           {can('write') && (
-            <Button loading={generate.isPending} icon={<LayoutTemplate className="size-4" />} onClick={() => void onGenerate()}>
+            <Button loading={generate.isPending} icon={<LayoutTemplate className="size-4" />} onClick={() => setSegmentOpen(true)}>
               {sites.data && sites.data.length > 0 ? 'Gerar outro site' : 'Gerar site'}
             </Button>
           )}
@@ -223,6 +227,18 @@ export function CompanyPage() {
           )}
         </Card>
       </div>
+      {segmentOpen && (
+        <SegmentModal
+          title="Qual o segmento desta empresa?"
+          subtitle={c.name}
+          suggested={suggested.data}
+          suggestedLoading={suggested.isLoading}
+          confirmLabel="Gerar site"
+          loading={generate.isPending}
+          onConfirm={(segment) => void onGenerate(segment)}
+          onClose={() => setSegmentOpen(false)}
+        />
+      )}
       {whatsappOpen && (
         <WhatsappModal
           target={{

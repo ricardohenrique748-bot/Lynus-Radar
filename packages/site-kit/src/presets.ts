@@ -302,6 +302,49 @@ export const PRESETS: NichePreset[] = [
     contactText: 'Fale pelo WhatsApp para saber horários, planos e agendar uma visita.',
   },
   {
+    slug: 'logistica',
+    label: 'Transporte e logística',
+    layouts: ['executivo', 'suico', 'noturno', 'classico'],
+    palettes: [
+      { name: 'Azul rodovia', palette: light('#163d6b', '#e08a1e', '#ffffff', '#f3f6f9') },
+      { name: 'Grafite e âmbar', palette: dark('#e0952a', '#f2b65c', '#111317', '#1a1d22', '#14161a') },
+      { name: 'Verde frota', palette: light('#1f5a46', '#d9822b', '#ffffff', '#f3f7f5') },
+    ],
+    fonts: [
+      { heading: 'Plus Jakarta Sans', body: 'Inter' },
+      { heading: 'Manrope', body: 'Inter' },
+    ],
+    radius: 'sharp',
+    eyebrows: ['Transporte e logística em {local}', 'Fretes e entregas a partir de {cidade}'],
+    headlines: [
+      'Sua carga no destino, no prazo combinado',
+      'Transporte e logística com acompanhamento de ponta a ponta',
+      'Fretes e entregas com segurança a partir de {cidade}',
+    ],
+    subheadlines: [
+      'Informe origem, destino e tipo de carga pelo WhatsApp e receba sua cotação.',
+      'Atendimento direto para empresas e pessoas que precisam transportar com segurança.',
+    ],
+    about: [
+      'A {nome} atua com transporte e logística a partir de {local}, cuidando da coleta à entrega com comunicação clara em cada etapa. Fale com a equipe para cotar seu frete.',
+    ],
+    servicesTitle: 'Serviços',
+    servicesIntro: 'Envie origem, destino, volume e prazo desejado pelo WhatsApp para cotação.',
+    services: [
+      { title: 'Fretes e cargas', text: 'Transporte de mercadorias com planejamento de rota e prazo.' },
+      { title: 'Coleta e entrega', text: 'Retirada no endereço de origem e entrega no destino combinado.' },
+      { title: 'Entregas programadas', text: 'Rotinas de entrega recorrentes para o dia a dia da sua empresa.' },
+      { title: 'Cotação personalizada', text: 'Valor calculado conforme volume, distância e urgência da carga.' },
+    ],
+    differentials: [
+      { title: 'Prazo combinado', text: 'Planejamento para cumprir a data acordada com você.' },
+      { title: 'Acompanhamento', text: 'Informações sobre o andamento da entrega pelo WhatsApp.' },
+      { title: 'Base em {cidade}', text: 'Atendimento próximo a partir de {local}.' },
+    ],
+    ctaLabel: 'Cotar frete',
+    contactText: 'Mande origem, destino e tipo de carga pelo WhatsApp para receber sua cotação.',
+  },
+  {
     slug: 'generico',
     label: 'Negócio local',
     layouts: ['classico', 'suico', 'executivo', 'editorial', 'atelier', 'noturno'],
@@ -348,16 +391,45 @@ export const PRESETS: NichePreset[] = [
 /** Nichos do banco sem modelo próprio usam o mais parecido. */
 const ALIASES: Record<string, string> = {
   imobiliarias: 'generico',
-  transportadoras: 'oficinas',
+  transportadoras: 'logistica',
   construtoras: 'generico',
   contabilidades: 'generico',
   lojas: 'generico',
-  servicos: 'oficinas',
+  servicos: 'generico',
 }
 
 export function presetFor(nicheSlug: string | null | undefined): NichePreset {
   const slug = nicheSlug ? (ALIASES[nicheSlug] ?? nicheSlug) : 'generico'
   return PRESETS.find((p) => p.slug === slug) ?? PRESETS.find((p) => p.slug === 'generico')!
+}
+
+/** "Pet shop" → "pet shop", mas preserva siglas ("TI", "RH"). */
+const lowerFirst = (s: string) => (s.length > 1 && s[1] === s[1]!.toLowerCase() ? s[0]!.toLowerCase() + s.slice(1) : s)
+
+/** Slug do modelo que será usado para o nicho (resolve apelidos). */
+export const presetSlugFor = (nicheSlug: string | null | undefined): string => presetFor(nicheSlug).slug
+
+/**
+ * Modelo para um segmento escrito à mão (sem modelo próprio): textos neutros
+ * do modelo genérico, citando o segmento informado. Não inventa serviços.
+ */
+export function customPreset(segment: string): NichePreset {
+  const base = presetFor('generico')
+  const seg = segment.trim()
+  return {
+    ...base,
+    slug: 'generico',
+    label: seg,
+    eyebrows: [`${seg} em {local}`, `${seg} em {cidade}`],
+    headlines: [
+      `${seg} com atendimento próximo em {cidade}`,
+      `${seg}: qualidade e compromisso em cada atendimento`,
+      ...base.headlines.slice(1, 2),
+    ],
+    about: [
+      `A {nome} atua com ${lowerFirst(seg)} em {local}, com foco em clareza, pontualidade e bom atendimento. Entre em contato pelo WhatsApp ou telefone para conversar sobre o que você precisa.`,
+    ],
+  }
 }
 
 export const FONT_CHOICES = [

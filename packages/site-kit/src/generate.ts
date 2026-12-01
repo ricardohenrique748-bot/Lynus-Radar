@@ -1,6 +1,6 @@
 import { layoutById, LAYOUTS } from './layouts'
 import { detectMotif } from './motifs'
-import { presetFor } from './presets'
+import { customPreset, presetFor } from './presets'
 import type { CompanyInput, Section, SiteDoc } from './types'
 
 /** Gerador determinístico: mesma empresa + mesma semente = mesmo site. */
@@ -45,10 +45,15 @@ export interface GenerateOptions {
   layout?: string
   /** Layouts a evitar no sorteio (ex.: o atual, em "Outra variação"). */
   avoidLayouts?: string[]
+  /** Segmento escrito à mão: usa textos neutros citando o segmento (ignora `nicheSlug`). */
+  segment?: string | null
+  /** `nicheSlug` foi escolhido pelo usuário (não detectado): o tipo do Google não decide o tema visual. */
+  nicheChosen?: boolean
 }
 
 export function generateSite(company: CompanyInput, opts: GenerateOptions): SiteDoc {
-  const preset = presetFor(opts.nicheSlug)
+  const segment = opts.segment?.trim() || null
+  const preset = segment ? customPreset(segment) : presetFor(opts.nicheSlug)
   const r = rng(`${company.name}|${opts.seed ?? ''}`)
   const f = (t: string) => fill(t, company)
   const paletteChoice = pick(r, preset.palettes)
@@ -157,7 +162,12 @@ export function generateSite(company: CompanyInput, opts: GenerateOptions): Site
       fonts: { ...pick(r, layout.fonts) },
       radius: preset.radius,
       layout: layout.id,
-      motif: detectMotif(company.name, company.google_primary_type, preset.slug),
+      // segmento escolhido manda: o tipo do Google só vale quando o modelo veio da detecção automática
+      motif: segment
+        ? detectMotif(`${segment} ${company.name}`, null, preset.slug)
+        : detectMotif(company.name, opts.nicheChosen ? null : company.google_primary_type, preset.slug),
+      ...(segment ? { segment } : {}),
+      ...(segment || opts.nicheChosen ? { presetLocked: true } : {}),
     },
     seo: {
       title: `${company.name} | ${preset.label}${cidade}`.slice(0, 70),

@@ -1,5 +1,5 @@
 export * from './types'
-export { PRESETS, FONT_CHOICES, presetFor, type NichePreset } from './presets'
+export { PRESETS, FONT_CHOICES, presetFor, presetSlugFor, customPreset, type NichePreset } from './presets'
 export { generateSite, whatsappNumber, formatAddress, fill, type GenerateOptions } from './generate'
 export { renderSite, esc, safeHref, safeColor, MOTION_URL } from './render'
 export { validateDoc } from './validate'

@@ -17,7 +17,8 @@ import {
   type CompanyProgressFilter,
 } from '../radar/api'
 import { scoreTone } from '../radar/score'
-import { MAX_BATCH, useGenerateSites } from '../sites/api'
+import { MAX_BATCH, useGenerateSites, useSuggestedPreset, type SegmentChoice } from '../sites/api'
+import { SegmentModal } from '../sites/SegmentModal'
 import { getLatestProspectingNote, LEAD_STAGES, type LeadStage } from './prospecting'
 import { ProspectingModal, type ProspectingModalTarget } from './ProspectingPanel'
 
@@ -75,8 +76,12 @@ export function CompaniesPage() {
       return next
     })
 
-  async function generateSelected() {
-    await generate.mutateAsync([...selected]).catch(() => undefined)
+  const [segmentOpen, setSegmentOpen] = useState(false)
+  const suggested = useSuggestedPreset(organization.id, segmentOpen && selected.size === 1 ? [...selected][0]! : null)
+
+  async function generateSelected(segment: SegmentChoice) {
+    await generate.mutateAsync({ companyIds: [...selected], segment }).catch(() => undefined)
+    setSegmentOpen(false)
     setSelected(new Set())
   }
 
@@ -165,7 +170,7 @@ export function CompaniesPage() {
             >
               {allSelectedDone ? 'Reabrir selecionadas' : 'Marcar como concluído'}
             </Button>
-            <Button size="sm" icon={<LayoutTemplate className="size-4" />} loading={generate.isPending} onClick={() => void generateSelected()}>
+            <Button size="sm" icon={<LayoutTemplate className="size-4" />} loading={generate.isPending} onClick={() => setSegmentOpen(true)}>
               {generate.isPending ? 'Gerando sites…' : `Gerar ${selected.size} site(s)`}
             </Button>
           </div>
@@ -356,6 +361,19 @@ export function CompaniesPage() {
         )}
       </Card>
 
+      {segmentOpen && (
+        <SegmentModal
+          title={selected.size === 1 ? 'Qual o segmento desta empresa?' : 'Qual o segmento destas empresas?'}
+          subtitle={selected.size === 1 ? selectedRows[0]?.name : `${selected.size} empresas`}
+          allowAuto={selected.size > 1}
+          suggested={selected.size === 1 ? suggested.data : null}
+          suggestedLoading={selected.size === 1 && suggested.isLoading}
+          confirmLabel={`Gerar ${selected.size} site(s)`}
+          loading={generate.isPending}
+          onConfirm={(segment) => void generateSelected(segment)}
+          onClose={() => setSegmentOpen(false)}
+        />
+      )}
       {prospectingTarget && (
         <ProspectingModal
           target={prospectingTarget}

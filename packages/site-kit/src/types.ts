@@ -16,6 +16,10 @@ export interface Theme {
   palette: Palette
   fonts: { heading: string; body: string }
   radius: 'sharp' | 'soft' | 'round'
+  /** Segmento escrito à mão quando nenhum modelo pronto serve (ex.: "Pet shop"). */
+  segment?: string
+  /** O modelo (`preset`) foi escolhido pelo usuário: regenerações mantêm o mesmo segmento. */
+  presetLocked?: boolean
   /** Reservado por compatibilidade com versões antigas. */
   motif?: string
   /** Layout visual (classico, editorial, suico, atelier, noturno, executivo). */

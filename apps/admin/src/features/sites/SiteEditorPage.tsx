@@ -1,6 +1,6 @@
 import { LAYOUTS, layoutById, normalizeLayoutId, renderSite } from '@lynus/site-kit'
 import { clsx } from 'clsx'
-import { ArrowLeft, Check, Download, ExternalLink, Link2, MessageCircle, Monitor, Shuffle, Smartphone, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, Download, ExternalLink, Link2, MessageCircle, Monitor, Shuffle, Smartphone, Tag, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Alert, Badge, Button, EmptyState, Spinner } from '@/components/ui'
@@ -8,7 +8,20 @@ import { WhatsappModal } from '@/features/outreach/WhatsappModal'
 import { publicPreviewUrl } from '@/lib/env'
 import { toUserMessage } from '@/lib/errors'
 import { useCurrentOrg, useOrg } from '@/providers/OrgProvider'
-import { buildDoc, layoutCounts, SITE_STATUS, takeLayout, useDeleteSite, useSaveVersion, useSite, useSiteStatus } from './api'
+import {
+  buildDoc,
+  layoutCounts,
+  segmentLabel,
+  segmentOfDoc,
+  SITE_STATUS,
+  takeLayout,
+  useDeleteSite,
+  useSaveVersion,
+  useSite,
+  useSiteStatus,
+  type SegmentChoice,
+} from './api'
+import { SegmentModal } from './SegmentModal'
 
 /** Página do site: prévia em tela cheia + ações e escolha de layout. */
 export function SiteEditorPage() {
@@ -23,6 +36,7 @@ export function SiteEditorPage() {
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [whatsappOpen, setWhatsappOpen] = useState(false)
+  const [segmentOpen, setSegmentOpen] = useState(false)
   const [copiedLink, setCopiedLink] = useState(false)
   const [msg, setMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null)
   const html = useMemo(() => (data?.doc ? renderSite(data.doc) : ''), [data?.doc])
@@ -44,6 +58,8 @@ export function SiteEditorPage() {
   const currentLayoutId = normalizeLayoutId(data.doc.theme.layout)
   const currentLayout = layoutById(currentLayoutId)
   const previewLink = publicPreviewUrl(site.slug)
+  const segment = segmentOfDoc(data.doc)
+  const currentSegmentLabel = segmentLabel(segment, data.doc.theme.preset)
 
   async function copyPreviewLink() {
     try {
@@ -60,7 +76,7 @@ export function SiteEditorPage() {
     setMsg(null)
     try {
       await save.mutateAsync({
-        doc: await buildDoc(company, { seed: String(Date.now()), layout }),
+        doc: await buildDoc(company, { seed: String(Date.now()), layout, segment }),
         note: `Layout alterado para ${layoutById(layout).label}`,
       })
       setMsg({ tone: 'success', text: `Layout aplicado: ${layoutById(layout).label}.` })
@@ -73,13 +89,31 @@ export function SiteEditorPage() {
     if (!company) return
     setMsg(null)
     try {
-      const layout = takeLayout(await layoutCounts(organization.id), [currentLayoutId], company.niche?.slug)
+      const presetSlug = segment && 'preset' in segment ? segment.preset : data!.doc!.theme.preset
+      const layout = takeLayout(await layoutCounts(organization.id), [currentLayoutId], presetSlug)
       await save.mutateAsync({
-        doc: await buildDoc(company, { seed: String(Date.now()), layout }),
+        doc: await buildDoc(company, { seed: String(Date.now()), layout, segment }),
         note: `Nova variação: layout ${layoutById(layout).label}`,
       })
       setMsg({ tone: 'success', text: `Novo layout aplicado: ${layoutById(layout).label}.` })
     } catch (e) {
+      setMsg({ tone: 'danger', text: toUserMessage(e) })
+    }
+  }
+
+  async function applySegment(next: SegmentChoice) {
+    if (!company) return
+    setMsg(null)
+    try {
+      const label = segmentLabel(next)
+      await save.mutateAsync({
+        doc: await buildDoc(company, { seed: String(Date.now()), layout: currentLayoutId, segment: next }),
+        note: `Segmento alterado para ${label}`,
+      })
+      setSegmentOpen(false)
+      setMsg({ tone: 'success', text: `Segmento aplicado: ${label}. Textos, serviços, ícones e fotos foram refeitos.` })
+    } catch (e) {
+      setSegmentOpen(false)
       setMsg({ tone: 'danger', text: toUserMessage(e) })
     }
   }
@@ -99,7 +133,7 @@ export function SiteEditorPage() {
         <Link to="/sites" className="text-ink-3 hover:text-ink" aria-label="Voltar para Sites"><ArrowLeft className="size-4" /></Link>
         <div className="min-w-0">
           <p className="truncate font-display font-semibold text-ink">{site.name}</p>
-          <p className="text-[11px] text-ink-3">{site.slug} · versão {site.current?.version_number} · layout {currentLayout.label}</p>
+          <p className="text-[11px] text-ink-3">{site.slug} · versão {site.current?.version_number} · layout {currentLayout.label} · {currentSegmentLabel}</p>
         </div>
         <Badge tone={st.tone}>{st.label}</Badge>
         <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -123,6 +157,12 @@ export function SiteEditorPage() {
                 <option key={l.id} value={l.id}>{l.label}</option>
               ))}
             </select>
+          )}
+          {editable && company && (
+            <Button size="sm" variant="ghost" icon={<Tag className="size-4" />} disabled={save.isPending} onClick={() => setSegmentOpen(true)}
+              title="Trocar o segmento: refaz textos, serviços, ícones e fotos">
+              Segmento
+            </Button>
           )}
           {company && (
             <Button size="sm" variant="secondary" icon={<MessageCircle className="size-4 text-brand-strong" />} onClick={() => setWhatsappOpen(true)}>
@@ -189,6 +229,17 @@ export function SiteEditorPage() {
         </div>
       </div>
 
+      {segmentOpen && company && (
+        <SegmentModal
+          title="Segmento do site"
+          subtitle={`${site.name} · atual: ${currentSegmentLabel}`}
+          initial={segment ?? { preset: data.doc.theme.preset }}
+          confirmLabel="Aplicar segmento"
+          loading={save.isPending}
+          onConfirm={(next) => void applySegment(next)}
+          onClose={() => setSegmentOpen(false)}
+        />
+      )}
       {whatsappOpen && company && (
         <WhatsappModal
           target={{

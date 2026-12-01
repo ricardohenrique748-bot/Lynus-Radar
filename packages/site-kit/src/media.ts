@@ -43,6 +43,12 @@ const PHOTO_SETS: Record<string, PhotoPair[]> = {
     { hero: u('photo-1613214149922-f1809c99b414'), secondary: u('photo-1486006920555-c77dce18193b', 1000), alt: 'Oficina mecânica equipada' },
     { hero: u('photo-1530046339160-ce3e530c7d2f'), secondary: u('photo-1613214149922-f1809c99b414', 1000), alt: 'Diagnóstico e reparo veicular' },
   ],
+  logistics: [
+    { hero: u('photo-1519003722824-194d4455a60c'), secondary: u('photo-1553413077-190dd305871c', 1000), alt: 'Caminhão em rota de entrega' },
+    { hero: u('photo-1601584115197-04ecc0da31d7'), secondary: u('photo-1566576721346-d4a3b4eaeb55', 1000), alt: 'Transporte rodoviário de cargas' },
+    { hero: u('photo-1553413077-190dd305871c'), secondary: u('photo-1519003722824-194d4455a60c', 1000), alt: 'Centro de distribuição organizado' },
+    { hero: u('photo-1586528116311-ad8dd3c8310d'), secondary: u('photo-1601584115197-04ecc0da31d7', 1000), alt: 'Armazenagem e separação de mercadorias' },
+  ],
   gym: [
     { hero: u('photo-1534438327276-14e5300c3a48'), secondary: u('photo-1518005020951-eccb494ad742', 1000), alt: 'Estrutura de academia moderna' },
   ],

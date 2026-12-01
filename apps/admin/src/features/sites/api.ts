@@ -1,4 +1,4 @@
-import { generateSite, leastUsedLayout, normalizeLayoutId, presetFor, validateDoc, type CompanyInput, type SiteDoc } from '@lynus/site-kit'
+import { generateSite, leastUsedLayout, normalizeLayoutId, presetFor, presetSlugFor, validateDoc, type CompanyInput, type SiteDoc } from '@lynus/site-kit'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { slugify } from '@/lib/format'
 import { getSupabase } from '@/lib/supabase'
@@ -33,8 +33,50 @@ function toInput(c: CompanyForSite): CompanyInput {
   return { ...c, google_rating: c.google_rating === null ? null : Number(c.google_rating) }
 }
 
-export async function buildDoc(company: CompanyForSite, opts: { seed?: string; layout?: string } = {}): Promise<SiteDoc> {
-  return generateSite(toInput(company), { nicheSlug: await nicheSlugFor(company), seed: opts.seed, layout: opts.layout })
+/**
+ * Segmento escolhido antes de gerar: um modelo pronto (`preset`), um segmento escrito
+ * à mão (`custom`) ou `null` para detectar pela empresa (nicho/tipo do Google).
+ */
+export type SegmentChoice = { preset: string } | { custom: string } | null
+
+/** Segmento salvo no site, para regenerações (layout/variação) não voltarem ao modelo detectado. */
+export function segmentOfDoc(doc: SiteDoc): SegmentChoice {
+  if (doc.theme.segment?.trim()) return { custom: doc.theme.segment.trim() }
+  if (doc.theme.presetLocked) return { preset: doc.theme.preset }
+  return null
+}
+
+export function segmentLabel(choice: SegmentChoice, fallbackPreset?: string | null): string {
+  if (choice && 'custom' in choice) return choice.custom
+  return presetFor(choice?.preset ?? fallbackPreset).label
+}
+
+async function generateOptsFor(company: CompanyForSite, choice: SegmentChoice) {
+  if (choice && 'custom' in choice) return { nicheSlug: null, segment: choice.custom, presetSlug: 'generico' }
+  if (choice) return { nicheSlug: choice.preset, nicheChosen: true, presetSlug: presetSlugFor(choice.preset) }
+  const niche = await nicheSlugFor(company)
+  return { nicheSlug: niche, presetSlug: presetSlugFor(niche) }
+}
+
+export async function buildDoc(
+  company: CompanyForSite,
+  opts: { seed?: string; layout?: string; segment?: SegmentChoice } = {},
+): Promise<SiteDoc> {
+  const { presetSlug: _p, ...g } = await generateOptsFor(company, opts.segment ?? null)
+  return generateSite(toInput(company), { ...g, seed: opts.seed, layout: opts.layout })
+}
+
+/** Modelo que seria usado automaticamente para a empresa (sugestão inicial na escolha do segmento). */
+export function useSuggestedPreset(orgId: string, companyId: string | null) {
+  return useQuery({
+    queryKey: ['org', orgId, 'suggested-preset', companyId],
+    enabled: Boolean(companyId),
+    queryFn: async () => {
+      const { data, error } = await getSupabase().from('companies').select(COMPANY_FIELDS).eq('organization_id', orgId).eq('id', companyId!).maybeSingle()
+      if (error) throw error
+      return data ? presetSlugFor(await nicheSlugFor(data as unknown as CompanyForSite)) : 'generico'
+    },
+  })
 }
 
 /** Quantos sites da organização usam cada layout (sites antigos são normalizados). */
@@ -61,7 +103,7 @@ export function takeLayout(counts: Record<string, number>, avoid: string[] = [],
 export function useGenerateSites(orgId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (companyIds: string[]) => {
+    mutationFn: async ({ companyIds, segment = null }: { companyIds: string[]; segment?: SegmentChoice }) => {
       if (companyIds.length === 0) throw new Error('Selecione ao menos uma empresa.')
       if (companyIds.length > MAX_BATCH) throw new Error(`Gere no máximo ${MAX_BATCH} sites por vez.`)
       const sb = getSupabase()
@@ -72,8 +114,8 @@ export function useGenerateSites(orgId: string) {
       const counts = await layoutCounts(orgId)
       for (const company of (data ?? []) as unknown as CompanyForSite[]) {
         try {
-          const niche = await nicheSlugFor(company)
-          const doc = generateSite(toInput(company), { nicheSlug: niche, layout: takeLayout(counts, [], niche) })
+          const { presetSlug, ...g } = await generateOptsFor(company, segment)
+          const doc = generateSite(toInput(company), { ...g, layout: takeLayout(counts, [], presetSlug) })
           const { data: siteId, error: rpcErr } = await sb.rpc('create_generated_site', {
             p_company: company.id,
             p_slug: slugify(company.name, 50),

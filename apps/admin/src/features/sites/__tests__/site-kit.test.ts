@@ -69,9 +69,42 @@ describe('site-kit — gerador', () => {
   })
 
   it('nichos sem modelo próprio usam um parecido; todos os modelos geram documento válido', () => {
-    expect(presetFor('transportadoras').slug).toBe('oficinas')
+    expect(presetFor('transportadoras').slug).toBe('logistica')
+    expect(presetFor('servicos').slug).toBe('generico')
     expect(presetFor('inexistente').slug).toBe('generico')
     for (const p of PRESETS) expect(validateDoc(generateSite(company, { nicheSlug: p.slug }))).toBe(true)
+  })
+
+  it('transportadora gera site de logística, nunca de oficina mecânica', () => {
+    const transp = { ...company, name: 'Rota Sul Transportes', google_rating: null, google_reviews_count: 0 }
+    const doc = generateSite(transp, { nicheSlug: 'transportadoras' })
+    const text = JSON.stringify(doc.sections).toLowerCase()
+    expect(doc.theme.preset).toBe('logistica')
+    expect(doc.theme.motif).toBe('logistics')
+    expect(text).toContain('frete')
+    expect(text).not.toMatch(/mecânic|veículo|troca de óleo|freios/)
+    expect(mediaFor(doc, transp.name).alt).toMatch(/caminhão|transporte|distribuição|armazenagem/i)
+  })
+
+  it('segmento escolhido vence o tipo do Google e fica salvo no tema', () => {
+    const c = { ...company, name: 'Expresso Norte', google_primary_type: 'car_repair' } as CompanyInput & { google_primary_type: string }
+    const doc = generateSite(c, { nicheSlug: 'logistica', nicheChosen: true })
+    expect(doc.theme.preset).toBe('logistica')
+    expect(doc.theme.presetLocked).toBe(true)
+    expect(doc.theme.motif).toBe('logistics')
+  })
+
+  it('segmento escrito à mão usa textos neutros citando o segmento', () => {
+    const doc = generateSite(company, { nicheSlug: 'oficinas', segment: '  Pet shop  ' })
+    expect(doc.theme.segment).toBe('Pet shop')
+    expect(doc.theme.preset).toBe('generico')
+    expect(doc.theme.motif).toBe('pets')
+    expect(doc.seo.title).toContain('Pet shop')
+    const hero = doc.sections.find((s) => s.type === 'hero')!
+    expect(JSON.stringify(hero.props)).toContain('Pet shop')
+    expect(JSON.stringify(doc.sections)).not.toMatch(/mecânic|veículo/)
+    expect(validateDoc(doc)).toBe(true)
+    expect(renderSite(doc)).toContain('Pet shop')
   })
 
   it('reconhece celular para WhatsApp e ignora telefone fixo', () => {

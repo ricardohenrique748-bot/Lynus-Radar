@@ -4,11 +4,11 @@
  * SVGs fixos, sem dados da empresa.
  */
 
-export type Motif = 'pets' | 'books' | 'dental' | 'barber' | 'beauty' | 'food' | 'auto' | 'gym' | 'health' | 'generic'
+export type Motif = 'pets' | 'books' | 'dental' | 'barber' | 'beauty' | 'food' | 'auto' | 'logistics' | 'gym' | 'health' | 'generic'
 
 export const MOTIF_LABELS: Record<Motif, string> = {
   pets: 'Animais', books: 'Livros e escola', dental: 'Odontologia', barber: 'Barbearia', beauty: 'Beleza',
-  food: 'Comida', auto: 'Automotivo', gym: 'Academia', health: 'Saúde', generic: 'Formas',
+  food: 'Comida', auto: 'Automotivo', logistics: 'Logística', gym: 'Academia', health: 'Saúde', generic: 'Formas',
 }
 
 const G = {
@@ -46,6 +46,11 @@ const G = {
   wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/>',
   car: '<path d="M5 17H3v-5l2-5h14l2 5v5h-2"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/><path d="M9.5 17h5M5 12h14"/>',
   tire: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M12 3v5.5M12 15.5V21M3 12h5.5M15.5 12H21"/>',
+  // logística
+  truck: '<path d="M2 6h11v10H2zM13 9h4l3.5 3.5V16H13z"/><circle cx="6" cy="17.5" r="1.8"/><circle cx="16.5" cy="17.5" r="1.8"/>',
+  box: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8M7.5 5.5l9 5"/>',
+  route: '<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h8.5a3.5 3.5 0 0 0 0-7h-9a3.5 3.5 0 0 1 0-7H16"/>',
+  pin: '<path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/>',
   // academia
   dumbbell: '<path d="m6.5 6.5 11 11M21 21l-1-1M3 3l1 1M18 22l4-4M2 6l4-4M3 10l7-7M14 21l7-7"/>',
   bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
@@ -71,6 +76,7 @@ const SETS: Record<Motif, Glyph[]> = {
   beauty: ['flower', 'sparkle', 'lipstick', 'mirror', 'flower', 'heart', 'sparkle', 'lipstick', 'flower', 'star'],
   food: ['pizza', 'coffee', 'chef', 'burger', 'pizza', 'heart', 'coffee', 'star', 'burger', 'chef'],
   auto: ['gear', 'wrench', 'car', 'tire', 'gear', 'bolt', 'wrench', 'gear', 'car', 'tire'],
+  logistics: ['truck', 'box', 'route', 'pin', 'truck', 'box', 'route', 'truck', 'pin', 'box'],
   gym: ['dumbbell', 'bolt', 'timer', 'heart', 'dumbbell', 'pulse', 'bolt', 'dumbbell', 'timer', 'star'],
   health: ['pulse', 'cross', 'heart', 'pill', 'cross', 'pulse', 'heart', 'star', 'cross', 'pill'],
   generic: ['sparkle', 'circle', 'star', 'triangle', 'sparkle', 'circle', 'star', 'triangle', 'sparkle', 'circle'],
@@ -93,12 +99,13 @@ const RULES: Array<[Motif, RegExp, string[]]> = [
   ['beauty', /salao|beleza|estetica|manicure|unha|cabeleireir|spa\b|depila|sobrancelha|maquiagem/, ['beauty_salon', 'hair_salon', 'nail_salon', 'spa', 'hair_care']],
   ['food', /restaurante|pizza|lanche|hamburg|padaria|cafe|cafeteria|acai|sorvete|doceria|confeitaria|churrasc|sushi|marmita|bistro|bar\b/, ['restaurant', 'bakery', 'cafe', 'meal_takeaway', 'meal_delivery', 'pizza_restaurant', 'bar', 'ice_cream_shop', 'coffee_shop']],
   ['auto', /oficina|mecan|auto ?center|pneu|funilaria|autopeca|retifica|borracharia|lava.?jato|guincho/, ['car_repair', 'car_wash', 'car_dealer', 'auto_parts_store']],
+  ['logistics', /transport|logistic|frete|carga|mudanca|entrega|courier|express|armazen|distribuidora/, ['moving_company', 'storage', 'courier_service', 'trucking_company']],
   ['gym', /academia|fitness|crossfit|pilates|treino|muscula/, ['gym', 'fitness_center']],
   ['health', /clinica|saude|medic|fisio|psico|laborat|nutri|terapia|hospital/, ['doctor', 'physiotherapist', 'hospital', 'medical_lab', 'medical_clinic']],
 ]
 
 const BY_PRESET: Record<string, Motif> = {
-  barbearias: 'barber', saloes: 'beauty', clinicas: 'health', restaurantes: 'food', oficinas: 'auto', academias: 'gym', generico: 'generic',
+  barbearias: 'barber', saloes: 'beauty', clinicas: 'health', restaurantes: 'food', oficinas: 'auto', logistica: 'logistics', academias: 'gym', generico: 'generic',
 }
 
 /** Descobre o tema pelo nome e tipo do Google (mais específico) e, por último, pelo modelo do nicho. */
