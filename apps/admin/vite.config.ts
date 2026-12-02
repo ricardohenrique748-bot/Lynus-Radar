@@ -8,6 +8,9 @@ export default defineConfig({
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
+  optimizeDeps: {
+    exclude: ['@lynus/site-kit'],
+  },
   server: { port: 5173, strictPort: true },
   test: { environment: 'node' },
 })

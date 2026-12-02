@@ -21,6 +21,15 @@ const queryClient = new QueryClient({
 function RouteErrorFallback() {
   const err = useRouteError()
   const staleChunk = isChunkLoadError(err)
+  const detail =
+    err instanceof Error
+      ? err.message
+      : typeof err === 'object' && err !== null && 'statusText' in err
+        ? String((err as { statusText: unknown }).statusText)
+        : err
+          ? String(err)
+          : ''
+  if (typeof console !== 'undefined') console.error('[Lynus Radar] Erro na rota:', err)
   return (
     <div className="grid min-h-dvh place-items-center bg-canvas px-6 py-12">
       <div className="w-full max-w-md space-y-5 rounded-2xl border border-line bg-surface p-6 text-center shadow-2xl">
@@ -36,6 +45,11 @@ function RouteErrorFallback() {
               ? 'O painel foi atualizado enquanto esta aba estava aberta. Recarregue para continuar normalmente.'
               : 'Verifique sua conexão com a internet e tente recarregar a página.'}
           </p>
+          {detail && !staleChunk && (
+            <p className="mt-2 break-words rounded-lg border border-line bg-surface-2 px-3 py-2 font-mono text-[11px] text-danger">
+              {detail.slice(0, 280)}
+            </p>
+          )}
         </div>
         <Button size="lg" className="w-full" onClick={() => window.location.reload()}>
           Recarregar página
