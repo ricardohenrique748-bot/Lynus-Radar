@@ -9,7 +9,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 // Tenta o modelo principal e, se estiver sobrecarregado (comum no nível gratuito), cai no seguinte.
-const GEMINI_MODELS = (Deno.env.get('GEMINI_MODELS') ?? 'gemini-flash-latest,gemini-flash-lite-latest').split(',').map((m) => m.trim()).filter(Boolean)
+const GEMINI_MODELS = (Deno.env.get('GEMINI_MODELS') ?? 'gemini-flash-latest,gemini-flash-lite-latest,gemini-3.5-flash-lite').split(',').map((m) => m.trim()).filter(Boolean)
 const DB_SCHEMA = Deno.env.get('LYNUS_DB_SCHEMA') ?? Deno.env.get('SUPABASE_DB_SCHEMA') ?? 'public'
 
 const CORS = {
@@ -134,9 +134,10 @@ ${facts}` }] }],
     return fail(limited ? 429 : 502, limited ? 'ai_rate_limited' : 'ai_failed', 'A IA não respondeu agora. Tente de novo em instantes.')
   }
   const out = await res.json()
-  const text: string | undefined = out?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? '').join('')
+  const parts = (out?.candidates?.[0]?.content?.parts ?? []) as Array<{ text?: string; thought?: boolean }>
+  const text = parts.filter((p) => !p.thought && typeof p.text === 'string').map((p) => p.text!).join('')
   try {
-    return json({ copy: JSON.parse(text ?? '') })
+    return json({ copy: JSON.parse(text) })
   } catch {
     return fail(502, 'ai_failed', 'A IA devolveu um texto inválido. Tente de novo.')
   }

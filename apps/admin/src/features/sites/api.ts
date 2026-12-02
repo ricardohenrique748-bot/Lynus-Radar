@@ -1,4 +1,5 @@
-import { generateSite, isDna, normalizeCopy, type SiteCopy, leastUsedLayout, normalizeLayoutId, pickDna, presetFor, presetSlugFor, validateDoc, type CompanyInput, type SiteDna, type SiteDoc } from '@lynus/site-kit'
+import { generateSite, isDna, mediaFor, normalizeCopy, splitAiReply, type SiteCopy, leastUsedLayout, normalizeLayoutId, pickDna, presetFor, presetSlugFor, validateDoc, type CompanyInput, type SiteDna, type SiteDoc } from '@lynus/site-kit'
+import { FunctionsHttpError } from '@supabase/supabase-js'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { slugify } from '@/lib/format'
 import { getSupabase } from '@/lib/supabase'
@@ -192,6 +193,72 @@ export function useSites(orgId: string) {
       if (error) throw error
       return data
     },
+  })
+}
+
+/* ------------------------------------------------------------------ criar site com IA (chat) */
+export type AiChatMessage = { role: 'user' | 'model'; text: string }
+
+/** Empresa + base do site (fotos curadas do segmento) para o chat da IA. */
+export function useAiSiteContext(orgId: string, companyId: string | null) {
+  return useQuery({
+    queryKey: ['org', orgId, 'ai-site-context', companyId],
+    enabled: Boolean(companyId),
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await getSupabase().from('companies').select(COMPANY_FIELDS).eq('organization_id', orgId).eq('id', companyId!).maybeSingle()
+      if (error) throw error
+      if (!data) throw new Error('Empresa não encontrada.')
+      const company = data as unknown as CompanyForSite
+      const base = await buildDoc(company)
+      const media = mediaFor(base, company.name)
+      return { company, base, photos: [media.hero, media.secondary], segment: segmentLabel(segmentOfDoc(base), base.theme.preset) }
+    },
+  })
+}
+
+/** Uma rodada do chat: a IA responde e (normalmente) devolve o site inteiro. */
+export async function aiSiteTurn(input: {
+  orgId: string
+  companyId: string
+  messages: AiChatMessage[]
+  currentHtml?: string | null
+  photos: string[]
+  segment: string
+}): Promise<{ reply: string; html: string | null; referenceUsed: boolean }> {
+  const { data, error } = await getSupabase().functions.invoke('site-ai', {
+    body: {
+      organization_id: input.orgId,
+      company_id: input.companyId,
+      messages: input.messages,
+      current_html: input.currentHtml ?? undefined,
+      photos: input.photos,
+      segment: input.segment,
+    },
+  })
+  if (error) {
+    const payload = error instanceof FunctionsHttpError ? await (error.context as Response).json().catch(() => null) : null
+    throw new Error(payload?.message ?? (/failed to send|fetch/i.test(error.message) ? 'Não foi possível falar com a IA. Verifique a conexão.' : error.message))
+  }
+  const { text, reference_used } = data as { text: string; reference_used?: boolean }
+  return { ...splitAiReply(text), referenceUsed: Boolean(reference_used) }
+}
+
+/** Cria um site novo com o HTML escrito pela IA e atualiza o cache da organização. */
+export function useCreateAiSite(orgId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ base, companyId, companyName, html }: { base: SiteDoc; companyId: string; companyName: string; html: string }) => {
+      const doc: SiteDoc = { ...base, theme: { ...base.theme, html } }
+      const { data, error } = await getSupabase().rpc('create_generated_site', {
+        p_company: companyId,
+        p_slug: slugify(companyName, 50),
+        p_doc: doc as unknown as Json,
+      })
+      if (error) throw error
+      return data as string
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['org', orgId] }),
   })
 }
 

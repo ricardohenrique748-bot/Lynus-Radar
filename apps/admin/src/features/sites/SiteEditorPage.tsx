@@ -1,6 +1,6 @@
-import { copyOfDoc, dnaLabel, isDna, normalizeLayoutId, pickDna, renderSite, styleById, templateLabel } from '@lynus/site-kit'
+import { copyOfDoc, type SiteDoc, dnaLabel, isDna, normalizeLayoutId, pickDna, renderSite, styleById, templateLabel } from '@lynus/site-kit'
 import { clsx } from 'clsx'
-import { ArrowLeft, Check, Download, ExternalLink, LayoutGrid, Link2, MessageCircle, Monitor, PenLine, Shuffle, Smartphone, Tag, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, Download, ExternalLink, LayoutGrid, Link2, MessageCircle, Monitor, PenLine, Shuffle, Smartphone, Sparkles, Tag, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Alert, Badge, Button, EmptyState, Spinner } from '@/components/ui'
@@ -23,6 +23,7 @@ import {
   useSiteStatus,
   type SegmentChoice,
 } from './api'
+import { AiSiteChat } from './AiSiteChat'
 import { SegmentModal } from './SegmentModal'
 import { TemplateGallery, type TemplatePick } from './TemplateGallery'
 
@@ -43,6 +44,7 @@ export function SiteEditorPage() {
   const [segmentOpen, setSegmentOpen] = useState(false)
   const [galleryOpen, setGalleryOpen] = useState(false)
   const [rewriting, setRewriting] = useState(false)
+  const [chatOpen, setChatOpen] = useState(false)
   const [applying, setApplying] = useState<string | null>(null)
   const [copiedLink, setCopiedLink] = useState(false)
   const [msg, setMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null)
@@ -66,7 +68,7 @@ export function SiteEditorPage() {
   const currentStyle = styleById(data.doc.theme.style)?.id ?? null
   const currentDna = isDna(data.doc.theme.dna) ? data.doc.theme.dna : null
   const currentCopy = copyOfDoc(data.doc)
-  const currentTemplate = templateLabel(currentLayoutId, currentStyle, currentDna)
+  const currentTemplate = templateLabel(currentLayoutId, currentStyle, currentDna, data.doc.theme.html)
   const previewLink = publicPreviewUrl(site.slug)
   const segment = segmentOfDoc(data.doc)
   const currentSegmentLabel = segmentLabel(segment, data.doc.theme.preset)
@@ -147,6 +149,18 @@ export function SiteEditorPage() {
     }
   }
 
+  async function acceptAiHtml(html: string) {
+    setMsg(null)
+    try {
+      const doc = data!.doc as SiteDoc
+      await save.mutateAsync({ doc: { ...doc, theme: { ...doc.theme, html } }, note: 'Site ajustado no chat da IA' })
+      setChatOpen(false)
+      setMsg({ tone: 'success', text: 'Site da IA aplicado. A versão anterior ficou no histórico.' })
+    } catch (e) {
+      setMsg({ tone: 'danger', text: toUserMessage(e) })
+    }
+  }
+
   async function rewriteCopy() {
     if (!company) return
     setMsg(null)
@@ -203,6 +217,12 @@ export function SiteEditorPage() {
             </Button>
           )}
           {editable && company && (
+            <Button size="sm" variant="secondary" icon={<Sparkles className="size-4 text-brand-strong" />} disabled={save.isPending}
+              onClick={() => setChatOpen(true)} title="Conversar com a IA para criar ou ajustar este site">
+              {data.doc.theme.html ? 'Ajustar com IA' : 'Refazer com IA'}
+            </Button>
+          )}
+          {editable && company && !data.doc.theme.html && (
             <Button size="sm" variant="ghost" icon={<PenLine className="size-4" />} loading={rewriting} disabled={save.isPending}
               onClick={() => void rewriteCopy()} title="A IA escreve títulos, serviços e textos próprios desta empresa">
               Reescrever textos (IA)
@@ -270,15 +290,30 @@ export function SiteEditorPage() {
         <div className={clsx('overflow-hidden rounded-xl border border-line-strong bg-white shadow-2xl transition-all', device === 'mobile' ? 'w-[390px]' : 'w-full')}>
           {/* scripts só para o mapa do Google e revelação suave; sem allow-same-origin a prévia fica isolada do painel */}
           <iframe
-            key={`${site.current?.version_number ?? 0}-${currentLayoutId}-${currentStyle ?? ""}`}
+            key={`${site.current?.version_number ?? 0}-${currentLayoutId}-${currentStyle ?? ""}-${data.doc.theme.html ? 'ai' : 'tpl'}`}
             title="Prévia do site"
             srcDoc={html}
-            sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+            sandbox={
+              data.doc.theme.html
+                ? 'allow-popups allow-popups-to-escape-sandbox'
+                : 'allow-scripts allow-popups allow-popups-to-escape-sandbox'
+            }
             className="h-[calc(100dvh-120px)] min-h-[560px] w-full border-0"
           />
         </div>
       </div>
 
+      {chatOpen && company && (
+        <AiSiteChat
+          companyId={company.id}
+          companyName={company.name}
+          initialHtml={data.doc.theme.html}
+          acceptLabel="Aplicar no site"
+          accepting={save.isPending}
+          onAccept={(html) => void acceptAiHtml(html)}
+          onClose={() => setChatOpen(false)}
+        />
+      )}
       {galleryOpen && company && (
         <TemplateGallery
           company={company}

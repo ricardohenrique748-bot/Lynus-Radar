@@ -10,3 +10,4 @@ export { STYLES, TEMPLATES, stylesFor, styleById, stylePalette, parseTemplateId,
 export { DNA_OPTIONS, pickDna, diverseDnas, dnaDistance, dnaLabel, dnaCode, isDna, normalizeDna, seededRandom, type SiteDna, type DnaKey } from './dna'
 export { DNA_FONTS } from './compose'
 export { normalizeCopy, copyOfDoc, type SiteCopy } from './copy'
+export { sanitizeSiteHtml, splitAiReply } from './ai-html'

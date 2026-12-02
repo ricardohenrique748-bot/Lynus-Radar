@@ -26,6 +26,8 @@ export interface Theme {
   style?: string
   /** DNA do site composto (peças escolhidas uma a uma): presente = site único montado pelo compositor. */
   dna?: SiteDna
+  /** Site escrito do zero pela IA (chat). Presente = é exibido no lugar do layout (sempre higienizado). */
+  html?: string
   /** Reservado por compatibilidade com versões antigas. */
   motif?: string
   /** Layout visual (classico, editorial, suico, atelier, noturno, executivo). */

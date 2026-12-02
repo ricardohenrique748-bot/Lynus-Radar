@@ -1,4 +1,4 @@
-import { ArrowLeft, CheckCircle2, ExternalLink, Globe, LayoutTemplate, MapPin, MessageCircle, Phone, RefreshCw, RotateCcw, Star } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, ExternalLink, Globe, MapPin, MessageCircle, Phone, RefreshCw, RotateCcw, Sparkles, Star } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Spinner } from '@/components/ui'
@@ -9,8 +9,8 @@ import { formatInt } from '@/lib/format'
 import { useCurrentOrg, useOrg } from '@/providers/OrgProvider'
 import { RadarError, useCompany, useRecheckWebsite, useSetCompaniesCompleted, WEBSITE_STATUS } from '../radar/api'
 import { scoreBreakdown } from '../radar/score'
-import { SITE_STATUS, useCompanySites, useGenerateSites, useSuggestedPreset, type SegmentChoice } from '../sites/api'
-import { SegmentModal } from '../sites/SegmentModal'
+import { AiSiteChat } from '../sites/AiSiteChat'
+import { SITE_STATUS, useAiSiteContext, useCompanySites, useCreateAiSite } from '../sites/api'
 import { ScorePill } from './CompaniesPage'
 import { LEAD_STAGES, type LeadStage } from './prospecting'
 import { ProspectingCard } from './ProspectingPanel'
@@ -36,17 +36,29 @@ export function CompanyPage() {
   const { data, isLoading, error } = useCompany(organization.id, id)
   const recheck = useRecheckWebsite(organization.id, id)
   const sites = useCompanySites(organization.id, id)
-  const generate = useGenerateSites(organization.id)
   const setCompleted = useSetCompaniesCompleted(organization.id)
   const navigate = useNavigate()
   const [whatsappOpen, setWhatsappOpen] = useState(false)
-  const [segmentOpen, setSegmentOpen] = useState(false)
-  const suggested = useSuggestedPreset(organization.id, segmentOpen ? id : null)
+  const [chatOpen, setChatOpen] = useState(false)
+  const aiCtx = useAiSiteContext(organization.id, chatOpen ? id : null)
+  const createAi = useCreateAiSite(organization.id)
+  const [createError, setCreateError] = useState<string | null>(null)
 
-  async function onGenerate(segment: SegmentChoice) {
-    const [r] = await generate.mutateAsync({ companyIds: [id], segment }).catch(() => [])
-    setSegmentOpen(false)
-    if (r?.siteId) navigate(`/sites/${r.siteId}`)
+  async function onAcceptAiSite(html: string) {
+    if (!aiCtx.data) return
+    setCreateError(null)
+    try {
+      const siteId = await createAi.mutateAsync({
+        base: aiCtx.data.base,
+        companyId: id,
+        companyName: aiCtx.data.company.name,
+        html,
+      })
+      navigate(`/sites/${siteId}`)
+    } catch (e) {
+      setCreateError(toUserMessage(e))
+      setChatOpen(false)
+    }
   }
 
   if (isLoading) return <div className="grid place-items-center py-24"><Spinner className="size-6" /></div>
@@ -111,8 +123,8 @@ export function CompanyPage() {
             </a>
           )}
           {can('write') && (
-            <Button loading={generate.isPending} icon={<LayoutTemplate className="size-4" />} onClick={() => setSegmentOpen(true)}>
-              {sites.data && sites.data.length > 0 ? 'Gerar outro site' : 'Gerar site'}
+            <Button icon={<Sparkles className="size-4" />} onClick={() => setChatOpen(true)}>
+              {sites.data && sites.data.length > 0 ? 'Criar outro site com IA' : 'Criar site com IA'}
             </Button>
           )}
           {can('write') && (
@@ -123,9 +135,8 @@ export function CompanyPage() {
         </div>
       </header>
 
-      {generate.error && <Alert>{toUserMessage(generate.error)}</Alert>}
+      {createError && <Alert>Não foi possível salvar o site: {createError}</Alert>}
       {setCompleted.error && <Alert>{toUserMessage(setCompleted.error)}</Alert>}
-      {generate.data?.[0]?.error && <Alert>Não foi possível gerar o site: {generate.data[0].error}</Alert>}
       {sites.data && sites.data.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 text-sm text-ink-3">
           Sites desta empresa:
@@ -227,16 +238,14 @@ export function CompanyPage() {
           )}
         </Card>
       </div>
-      {segmentOpen && (
-        <SegmentModal
-          title="Qual o segmento desta empresa?"
-          subtitle={c.name}
-          suggested={suggested.data}
-          suggestedLoading={suggested.isLoading}
-          confirmLabel="Gerar site"
-          loading={generate.isPending}
-          onConfirm={(segment) => void onGenerate(segment)}
-          onClose={() => setSegmentOpen(false)}
+      {chatOpen && (
+        <AiSiteChat
+          companyId={c.id}
+          companyName={c.name}
+          acceptLabel="Usar este site"
+          accepting={createAi.isPending}
+          onAccept={(html) => void onAcceptAiSite(html)}
+          onClose={() => setChatOpen(false)}
         />
       )}
       {whatsappOpen && (

@@ -60,11 +60,17 @@ export function PublicPreviewPage() {
     )
   }
 
+  const isAiHtml = Boolean(data.doc.theme.html?.trim())
+
   return (
     <iframe
       title={data.name}
       srcDoc={html}
-      sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+      sandbox={
+        isAiHtml
+          ? 'allow-popups allow-popups-to-escape-sandbox'
+          : 'allow-scripts allow-popups allow-popups-to-escape-sandbox'
+      }
       className="fixed inset-0 h-dvh w-screen border-0 bg-white"
     />
   )
