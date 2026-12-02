@@ -271,15 +271,187 @@ export const EXTRA_SCENES_JS = `
     let n = 0; setInterval(() => hitPhrase(n++ % 2 ? "p2" : "p1"), 3000);
   }
 
-  /* CENA 13: COMPOSTO (sites únicos por DNA: decoração animada escolhida pelo DNA) */
+  /* CENA 13: COMPOSTO — sites únicos por DNA.
+     Cada site tem uma ASSINATURA DE MOVIMENTO própria (data-motion), feita com o Motion:
+     a forma de revelar título, topo, seções, cartões e fotos muda por completo de um para outro. */
+  /* ASSINATURAS DE MOVIMENTO (Motion): cada modelo revela título, topo, seções, cartões e fotos
+     de um jeito próprio. Usadas pelos sites únicos (DNA) e pelos 12 layouts de assinatura. */
+  const IMG = ".cx-img img,[class*='-photo'] img,.m-in img,.rv img";
+  const HEADS = ".cx-head-sec,section .rv[class$='-head']";
+  const runSignature = (mode) => {
+    const EZ = [0.16, 1, 0.3, 1];
+    const SPRING = { type: "spring", stiffness: 320, damping: 22 };
+    const words = [...stage.querySelectorAll("h1 .w")];
+    const ins = [...document.querySelectorAll(".m-in")];
+    const fineP = matchMedia("(pointer: fine)").matches;
+    const MARGIN = { margin: "0px 0px -10% 0px" };
+    /* listas (.stg) dentro de um bloco animado (.rv) entram junto com o bloco: o observador
+       de visibilidade não dispara de forma confiável enquanto o bloco de fora está recortado/invisível */
+    let stgFn = null;
+    const runNested = (el) => el.querySelectorAll(".stg").forEach((gr) => {
+      const k = [...gr.children];
+      if (!k.length) return;
+      if (stgFn) stgFn(k, gr); else fade(k, { y: [20, 0] }, { delay: D(0.07, 0.2) });
+    });
+    /* rede de segurança: rolagem muito rápida (ou aparelho lento) pode pular o observador;
+       o que já passou pela tela e ainda não animou é revelado do mesmo jeito */
+    const done = new WeakSet();
+    const pending = [];
+    const once = (el, cb) => { if (done.has(el)) return; done.add(el); cb(el); };
+    const watch = (sel, cb) => {
+      document.querySelectorAll(sel).forEach((el) => pending.push([el, cb]));
+      inView(sel, (el) => once(el, cb), MARGIN);
+    };
+    let sweepT = 0;
+    const sweep = () => {
+      for (const [el, cb] of pending) if (!done.has(el) && el.getBoundingClientRect().top < innerHeight * 0.92) once(el, cb);
+    };
+    addEventListener("scroll", () => { clearTimeout(sweepT); sweepT = setTimeout(sweep, 120); }, { passive: true });
+    setTimeout(sweep, 1800);
+    const onRv = (fn) => watch(".rv", (el) => { fn(el); runNested(el); });
+    const onStg = (fn) => { stgFn = fn; watch(".stg", (el) => { if (el.closest(".rv")) return; const k = [...el.children]; if (k.length) fn(k, el); }); };
+    const onImg = (fn) => inView(IMG, (el) => { fn(el); }, MARGIN);
+    const D = (step, start) => stagger(step, { startDelay: start || 0 });
+    const scrub = (el, props, target, offset) => {
+      if (!scroll) return false;
+      scroll(animate(el, props, { ease: "linear" }), { target: target || el, offset: offset || ["start end", "end start"] });
+      return true;
+    };
+    const fade = (els, extra, o) => animate(els, Object.assign({ opacity: [0, 1] }, extra || {}), Object.assign({ duration: 0.8, ease: EZ }, o || {}));
+
+    if (mode === "cortina") {
+      fade(words, { clipPath: ["inset(0 100% 0 0)", "inset(0 0% 0 0)"] }, { duration: 0.9, delay: D(0.07) });
+      fade(ins, { clipPath: ["inset(0 0 100% 0)", "inset(0 0 0% 0)"] }, { delay: D(0.08, 0.3) });
+      onImg((img) => animate(img, { scale: [1.3, 1] }, { duration: 1.6, ease: EZ }));
+      onRv((el) => fade(el, { clipPath: ["inset(0 0 100% 0)", "inset(0 0 0% 0)"] }, { duration: 1 }));
+      onStg((k) => fade(k, { clipPath: ["inset(0 100% 0 0)", "inset(0 0% 0 0)"] }, { duration: 0.9, delay: D(0.1) }));
+    } else if (mode === "letras") {
+      const chars = [];
+      words.forEach((w) => {
+        const txt = w.textContent || "";
+        w.textContent = "";
+        for (const c of txt) { const sp = document.createElement("span"); sp.className = "ch"; sp.textContent = c; w.appendChild(sp); chars.push(sp); }
+        w.style.opacity = "1";
+      });
+      const h1 = stage.querySelector("h1"); if (h1) h1.style.perspective = "800px";
+      fade(chars, { y: ["0.6em", "0em"], rotateX: [-90, 0] }, { duration: 0.7, delay: D(0.022) });
+      fade(ins, { y: [14, 0] }, { delay: D(0.07, 0.5) });
+      onRv((el) => fade(el, { y: [24, 0] }));
+      onStg((k, el) => { el.style.perspective = "900px"; fade(k, { rotateX: [55, 0], y: [30, 0] }, { duration: 0.9, delay: D(0.09) }); });
+    } else if (mode === "deslize") {
+      fade(words, { x: [-70, 0] }, { delay: D(0.05) });
+      ins.forEach((el, i) => fade(el, { x: [i % 2 ? 60 : -60, 0] }, { delay: 0.3 + i * 0.08 }));
+      let side = 0;
+      onRv((el) => fade(el, { x: [side++ % 2 ? 90 : -90, 0] }, { duration: 0.9 }));
+      onStg((k) => fade(k, { x: [120, 0] }, { delay: D(0.08) }));
+    } else if (mode === "zoom") {
+      fade(words, { scale: [1.7, 1] }, { duration: 0.9, delay: D(0.05) });
+      fade(ins, { scale: [0.9, 1] }, { delay: D(0.08, 0.35) });
+      document.querySelectorAll(IMG).forEach((img) => {
+        if (!scrub(img, { scale: [1.35, 1] }, img.parentElement, ["start end", "center center"])) animate(img, { scale: [1.3, 1] }, { duration: 1.4, ease: EZ });
+      });
+      onRv((el) => fade(el, { scale: [0.88, 1] }));
+      onStg((k) => fade(k, { scale: [0.6, 1] }, { duration: 0.7, delay: stagger(0.07, { from: "center" }) }));
+    } else if (mode === "paralaxe") {
+      fade(words, { y: [90, 0] }, { duration: 1.1, delay: D(0.04) });
+      fade(ins, { y: [40, 0] }, { duration: 1, delay: D(0.08, 0.3) });
+      const h1c = stage.querySelector("h1"); const copy = stage.querySelector(".cx-copy") || (h1c && h1c.parentElement);
+      if (copy) scrub(copy, { y: [0, -140], opacity: [1, 0.15] }, stage, ["start start", "end start"]);
+      document.querySelectorAll(IMG).forEach((img) => { img.style.scale = "1.18"; scrub(img, { y: [-45, 45] }, img.parentElement); });
+      document.querySelectorAll(HEADS + " h2").forEach((h) => scrub(h, { y: [40, -40] }, h.closest("section")));
+      onRv((el) => fade(el, { y: [60, 0] }, { duration: 1.1 }));
+      onStg((k) => fade(k, { y: [70, 0] }, { duration: 1, delay: D(0.1) }));
+    } else if (mode === "mola") {
+      fade(words, { scale: [0.3, 1], y: [30, 0] }, Object.assign({ delay: D(0.05) }, SPRING));
+      fade(ins, { y: [40, 0] }, Object.assign({ delay: D(0.07, 0.3) }, SPRING));
+      onRv((el) => fade(el, { y: [50, 0], scale: [0.94, 1] }, SPRING));
+      onStg((k) => fade(k, { scale: [0.55, 1] }, Object.assign({ delay: D(0.07) }, SPRING)));
+      if (fineP) document.querySelectorAll(".cx-btn,[class*='-btn']").forEach((b) => {
+        b.addEventListener("pointermove", (e) => { const r = b.getBoundingClientRect(); animate(b, { x: (e.clientX - r.left - r.width / 2) * 0.3, y: (e.clientY - r.top - r.height / 2) * 0.4 }, SPRING); });
+        b.addEventListener("pointerleave", () => animate(b, { x: 0, y: 0 }, { type: "spring", stiffness: 260, damping: 14 }));
+      });
+    } else if (mode === "mascara") {
+      fade(words, { clipPath: ["inset(100% 0 0 0)", "inset(0% 0 0 0)"], y: ["70%", "0%"] }, { duration: 0.95, delay: D(0.06) });
+      fade(ins, { clipPath: ["inset(100% 0 0 0)", "inset(0% 0 0 0)"], y: [24, 0] }, { delay: D(0.08, 0.4) });
+      onImg((img) => animate(img, { y: ["18%", "0%"], scale: [1.12, 1] }, { duration: 1.3, ease: EZ }));
+      onRv((el) => fade(el, { clipPath: ["inset(100% 0 0 0)", "inset(0% 0 0 0)"], y: [40, 0] }, { duration: 1 }));
+      onStg((k) => fade(k, { clipPath: ["inset(100% 0 0 0)", "inset(0% 0 0 0)"] }, { duration: 0.9, delay: D(0.1) }));
+    } else if (mode === "desfoque") {
+      fade(words, { filter: ["blur(16px)", "blur(0px)"], letterSpacing: ["0.18em", "0em"] }, { duration: 1.3, delay: D(0.05) });
+      fade(ins, { filter: ["blur(10px)", "blur(0px)"] }, { duration: 1, delay: D(0.09, 0.4) });
+      onImg((img) => animate(img, { filter: ["blur(18px)", "blur(0px)"], scale: [1.08, 1] }, { duration: 1.4, ease: EZ }));
+      onRv((el) => fade(el, { filter: ["blur(12px)", "blur(0px)"] }, { duration: 1.1 }));
+      onStg((k) => fade(k, { filter: ["blur(10px)", "blur(0px)"], y: [16, 0] }, { duration: 1, delay: D(0.1) }));
+    } else if (mode === "contador") {
+      fade(words, { y: [22, 0] }, { duration: 0.6, delay: D(0.04) });
+      fade(ins, { y: [16, 0] }, { delay: D(0.07, 0.25) });
+      onRv((el) => fade(el, { y: [24, 0] }));
+      onStg((k) => fade(k, { y: [24, 0] }, { delay: D(0.08) }));
+      document.querySelectorAll(HEADS).forEach((h) => { const ln = document.createElement("span"); ln.className = "cx-rule"; h.appendChild(ln); });
+      inView(".cx-rule", (ln) => animate(ln, { scaleX: [0, 1] }, { duration: 1.1, ease: EZ, delay: 0.2 }), MARGIN);
+      const nums = [...document.querySelectorAll(".rv-giant,.rv-score,.cx-badge b,.rv-faixa b,.cx-trust b,.sv-big,.sv-zn,.sv-dot,.ag-score-n,.bx-n,.au-big,.mc-giant,.rt-n,.tm-n,.gl-score,.mc-stamp b")];
+      nums.forEach((el) => {
+        const raw = (el.textContent || "").trim();
+        if (!/^\\d+([.,]\\d+)?$/.test(raw)) return;
+        const dec = raw.includes(",") || raw.includes("."), pad = raw.length === 2 && raw[0] === "0";
+        const target = parseFloat(raw.replace(",", "."));
+        const show = (v) => { el.textContent = dec ? v.toFixed(1).replace(".", ",") : pad ? String(Math.round(v)).padStart(2, "0") : String(Math.round(v)); };
+        show(0);
+        const start = () => {
+          if (M && M.animate) M.animate(0, target, { duration: 1.6, ease: EZ, onUpdate: show });
+          else show(target);
+        };
+        pending.push([el, start]);
+        inView(el, () => once(el, start), MARGIN);
+      });
+    } else if (mode === "inclinacao") {
+      const h1 = stage.querySelector("h1"); if (h1) h1.style.perspective = "700px";
+      fade(words, { rotateX: [85, 0], y: [20, 0] }, { duration: 0.9, delay: D(0.06) });
+      fade(ins, { y: [20, 0] }, { delay: D(0.08, 0.35) });
+      onRv((el) => fade(el, { rotateX: [22, 0], y: [40, 0], transformPerspective: [900, 900] }, { duration: 1 }));
+      onStg((k) => fade(k, { rotateX: [35, 0], y: [30, 0], transformPerspective: [900, 900] }, { duration: 0.9, delay: D(0.08) }));
+      if (fineP) setTimeout(() => document.querySelectorAll(".cx-card,.cx-img,.spot-card").forEach((c) => {
+        c.addEventListener("pointermove", (e) => {
+          const r = c.getBoundingClientRect(), px = (e.clientX - r.left) / r.width - 0.5, py = (e.clientY - r.top) / r.height - 0.5;
+          c.style.transition = "transform .12s"; c.style.transform = "perspective(800px) rotateX(" + (-py * 8) + "deg) rotateY(" + (px * 10) + "deg)";
+        });
+        c.addEventListener("pointerleave", () => { c.style.transition = "transform .5s"; c.style.transform = ""; });
+      }), 1500);
+    } else if (mode === "pilha") {
+      fade(words, { y: [-50, 0], rotate: [-8, 0] }, Object.assign({ delay: D(0.05) }, SPRING));
+      fade(ins, { y: [30, 0] }, Object.assign({ delay: D(0.07, 0.3) }, SPRING));
+      onRv((el) => fade(el, { y: [60, 0], rotate: [-2.5, 0] }, { type: "spring", stiffness: 200, damping: 20 }));
+      const tilts = [-7, 5, -4, 6, -5, 4];
+      onStg((k) => k.forEach((el, i) => fade(el, { y: [140, 0], rotate: [tilts[i % tilts.length], 0] }, { type: "spring", stiffness: 240, damping: 19, delay: i * 0.09 })));
+    } else if (mode === "rolagem") {
+      fade(words, { y: [26, 0] }, { duration: 0.7, delay: D(0.04) });
+      fade(ins, { y: [18, 0] }, { delay: D(0.06, 0.25) });
+      const bar = document.createElement("div"); bar.className = "cx-progress"; document.body.appendChild(bar);
+      if (scroll) scroll(animate(bar, { scaleX: [0, 1] }, { ease: "linear" }));
+      const scrubIn = (el, extra) => { if (!scrub(el, Object.assign({ opacity: [0, 1] }, extra), el, ["start end", "start 62%"])) inView(el, () => fade(el, extra), MARGIN); };
+      document.querySelectorAll(".rv").forEach((el) => scrubIn(el, { y: [80, 0] }));
+      document.querySelectorAll(".stg").forEach((gr) => [...gr.children].forEach((el, i) => scrubIn(el, { y: [60 + i * 20, 0], scale: [0.94, 1] })));
+    } else {
+      fade(words, { y: [24, 0] }, { delay: D(0.06) });
+      fade(ins, { y: [18, 0] }, { delay: D(0.09, 0.2) });
+      onRv((el) => fade(el, { y: [30, 0] }));
+      onStg((k) => fade(k, { y: [26, 0] }, { delay: D(0.08) }));
+    }
+
+  };
+
   if (scene === "composto" && !reduced) {
+    const root = document.querySelector(".cx[data-motion]");
+    runSignature(root ? root.dataset.motion : "");
+    /* decoração do topo (escolhida pelo DNA) */
     const fx = stage.querySelector("canvas.fx");
     const decor = stage.dataset.decor || "nenhuma";
     if (fx && decor !== "nenhuma") {
       const g = fitFx(fx, stage), vis = onScreen(stage);
       const dark = stage.classList.contains("dk") || !!stage.closest(".s-escuro");
       const dots = Array.from({ length: 40 }, () => ({ x: Math.random(), y: Math.random(), r: 1.5 + Math.random() * 3, v: 0.2 + Math.random() * 0.5, p: Math.random() * 6 }));
-      let t = 0;
+      let t = 0, mx = 0.7, my = 0.35, tx = 0.7, ty = 0.35;
+      stage.addEventListener("pointermove", (e) => { const r = stage.getBoundingClientRect(); tx = (e.clientX - r.left) / r.width; ty = (e.clientY - r.top) / r.height; });
       const draw = () => {
         if (vis()) {
           const W = stage.clientWidth, H = stage.clientHeight;
@@ -294,15 +466,12 @@ export const EXTRA_SCENES_JS = `
             const step = 48; g.strokeStyle = dark ? "rgba(255,255,255,0.05)" : al(0.07); g.lineWidth = 1;
             for (let x = step; x < W; x += step) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
             for (let y = step; y < H; y += step) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
-            const cx = (Math.sin(t * 0.7) * 0.4 + 0.5) * W, cy = (Math.cos(t * 0.5) * 0.4 + 0.5) * H;
-            const gr = g.createRadialGradient(cx, cy, 0, cx, cy, 220); gr.addColorStop(0, al(0.16)); gr.addColorStop(1, al(0));
-            g.fillStyle = gr; g.fillRect(0, 0, W, H);
           } else if (decor === "manchas") {
-            for (let i = 0; i < 3; i++) {
-              const x = W * (0.2 + 0.6 * (0.5 + 0.5 * Math.sin(t * (0.3 + i * 0.1) + i * 2))), y = H * (0.2 + 0.6 * (0.5 + 0.5 * Math.cos(t * (0.25 + i * 0.12) + i)));
-              const r = Math.max(W, H) * (0.22 + i * 0.05), gr = g.createRadialGradient(x, y, 0, x, y, r);
-              gr.addColorStop(0, al(dark ? 0.22 : 0.13)); gr.addColorStop(1, al(0)); g.fillStyle = gr; g.fillRect(0, 0, W, H);
-            }
+            /* foco de luz suave que segue o cursor */
+            mx += (tx - mx) * 0.06; my += (ty - my) * 0.06;
+            const x = mx * W, y = my * H, gr = g.createRadialGradient(x, y, 0, x, y, Math.max(W, H) * 0.35);
+            gr.addColorStop(0, dark ? "rgba(255,255,255,0.07)" : al(0.08)); gr.addColorStop(1, "rgba(0,0,0,0)");
+            g.fillStyle = gr; g.fillRect(0, 0, W, H);
           } else if (decor === "linhas") {
             g.strokeStyle = al(0.08); g.lineWidth = 2; const off = (t * 30) % 36;
             for (let x = -H + off; x < W + H; x += 36) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + H * 0.6, H); g.stroke(); }
@@ -318,6 +487,7 @@ export const EXTRA_SCENES_JS = `
       };
       requestAnimationFrame(draw);
     }
-    let n = 0; setInterval(() => hitPhrase(n++ % 2 ? "p2" : "p1"), 3200);
   }
+
+  if (scene !== "composto" && !reduced && document.body.dataset.motion) runSignature(document.body.dataset.motion);
 `

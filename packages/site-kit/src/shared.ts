@@ -202,6 +202,13 @@ h1.h-long{font-size:clamp(2rem,3.8vw,3.3rem)!important;line-height:1.1!important
 ${MOTION_SCENE_CSS}
 `
 
+/** Assinatura de movimento de cada layout animado (todas diferentes). IDs antigos incluídos. */
+const LAYOUT_MOTION: Record<string, string> = {
+  classico: 'cortina', bloco: 'cortina', suico: 'deslize', brutal: 'deslize', editorial: 'mascara', executivo: 'contador', aurora: 'contador',
+  atelier: 'pilha', suave: 'pilha', noturno: 'desfoque', luxo: 'desfoque', bento: 'mola', fluido: 'zoom', manchete: 'letras',
+  rota: 'rolagem', terminal: 'inclinacao', galeria: 'paralaxe',
+}
+
 /** Documento HTML completo: meta, fontes Google (incl. Source Serif 4 e JetBrains Mono), Motion 14, CSS e WhatsApp. */
 export function pageShell(doc: SiteDoc, css: string, body: string, weights = '400;500;600;700'): string {
   const head = safeFont(doc.theme.fonts.heading, 'Source Serif 4')
@@ -213,6 +220,7 @@ export function pageShell(doc: SiteDoc, css: string, body: string, weights = '40
     'family=JetBrains+Mono:wght@400;500',
   ].join('&')
   const contact = doc.sections.find((x) => x.type === 'contact')
+  const motion = doc.theme.dna ? null : LAYOUT_MOTION[doc.theme.layout ?? ''] ?? null
   const wa = contact?.type === 'contact' && contact.visible && contact.props.whatsapp ? contact.props.whatsapp.replace(/\D/g, '') : null
 
   return `<!doctype html>
@@ -231,7 +239,7 @@ export function pageShell(doc: SiteDoc, css: string, body: string, weights = '40
 <style>${BASE_CSS}${css}</style>
 ${MOTION_BOOT}
 </head>
-<body>
+<body${motion ? ` data-motion="${motion}"` : ''}>
 ${body}
 ${wa ? `<a class="wa-float" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener" aria-label="Conversar no WhatsApp">${icon('chat')}<span>WhatsApp</span></a>` : ''}
 ${MOTION_ENGINE_SCRIPT}

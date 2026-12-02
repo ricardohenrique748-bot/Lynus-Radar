@@ -1,5 +1,5 @@
 import { renderComposed } from './compose'
-import { isDna } from './dna'
+import { isDna, normalizeDna } from './dna'
 import { layoutById } from './layouts'
 import type { SiteDoc } from './types'
 
@@ -7,6 +7,6 @@ export { esc, safeHref, safeColor, MOTION_URL } from './shared'
 
 /** Desenha o site no layout escolhido (sites antigos ou desconhecidos usam o mapeamento padrão). */
 export function renderSite(doc: SiteDoc): string {
-  if (isDna(doc.theme.dna)) return renderComposed(doc, doc.theme.dna)
+  if (isDna(doc.theme.dna)) return renderComposed(doc, normalizeDna(doc.theme.dna))
   return layoutById(doc.theme.layout).render(doc)
 }

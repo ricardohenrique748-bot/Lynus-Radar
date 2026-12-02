@@ -207,7 +207,7 @@ describe('site-kit — 12 layouts com cenas vivas únicas e compatibilidade', ()
       const m = /data-scene="([^"]+)"/.exec(html)
       expect(m?.[1], l.id).toBeTruthy()
       scenes.add(m![1]!)
-      bodies.add(html.slice(html.indexOf('<body>'), html.indexOf('<body>') + 400))
+      bodies.add(html.slice(html.indexOf('<body'), html.indexOf('<body') + 400))
     }
     expect(scenes.size).toBe(12)
     expect(bodies.size).toBe(12)
@@ -294,6 +294,28 @@ describe('site-kit — sites únicos por DNA', () => {
         expect((html.match(/<script[\s\S]*?<\/script>/g) ?? []).length, `${key}=${opt}`).toBe(2)
       }
     }
+  })
+
+  it('cada site composto tem uma das 12 assinaturas de movimento do Motion e sites antigos continuam válidos', () => {
+    expect(DNA_OPTIONS.motion.length).toBe(12)
+    const base = pickDna(rand, [], 'clinicas')
+    for (const m of DNA_OPTIONS.motion) {
+      const html = renderSite(generateSite(company, { nicheSlug: 'clinicas', nicheChosen: true, dna: { ...base, motion: m } }))
+      expect(html, m).toContain(`data-motion="${m}"`)
+      expect(html, m).toContain(`mode === "${m}"`)
+    }
+    // DNA salvo antes das dimensões novas (sem motion/label) ainda renderiza como site composto
+    const { motion: _m, label: _l, ...old } = base
+    const doc = generateSite(company, { nicheSlug: 'clinicas', nicheChosen: true, dna: base })
+    doc.theme.dna = old as SiteDna
+    expect(isDna(doc.theme.dna)).toBe(true)
+    expect(renderSite(doc)).toMatch(/data-motion="[a-z]+"/)
+  })
+
+  it('os 12 layouts de assinatura também têm movimentos diferentes entre si', () => {
+    const motions = LAYOUTS.map((l) => /<body data-motion="([a-z]+)">/.exec(renderSite(generateSite(company, { nicheSlug: 'clinicas', layout: l.id })))?.[1])
+    expect(motions.every(Boolean)).toBe(true)
+    expect(new Set(motions).size).toBe(12)
   })
 
   it('nunca repete um site: 200 DNAs seguidos são todos diferentes e bem distantes', () => {

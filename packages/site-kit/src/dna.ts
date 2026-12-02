@@ -24,7 +24,14 @@ export const DNA_OPTIONS = {
   titles: ['normal', 'maiusculo', 'destaque'],
   align: ['esquerda', 'centro'],
   cards: ['borda', 'sombra', 'preenchido', 'plano'],
+  /** Assinatura de movimento (Motion): cada uma revela o site de um jeito próprio. */
+  motion: ['cortina', 'letras', 'deslize', 'zoom', 'paralaxe', 'mola', 'mascara', 'desfoque', 'contador', 'inclinacao', 'pilha', 'rolagem'],
+  /** Estilo dos rótulos de seção. */
+  label: ['caixa-alta', 'italico', 'numero', 'simples'],
 } as const
+
+/** Dimensões criadas depois: DNAs antigos sem elas continuam válidos (recebem um valor fixo). */
+const OPTIONAL = new Set<string>(['motion', 'label'])
 
 export type DnaKey = keyof typeof DNA_OPTIONS
 export type SiteDna = { [K in DnaKey]: (typeof DNA_OPTIONS)[K][number] } & { style: string }
@@ -32,7 +39,7 @@ export type SiteDna = { [K in DnaKey]: (typeof DNA_OPTIONS)[K][number] } & { sty
 /** Peso de cada dimensão na "diferença" entre dois sites (estrutura pesa mais que detalhe). */
 const WEIGHT: Record<DnaKey | 'style', number> = {
   hero: 5, services: 4, surface: 4, header: 3, about: 3, cta: 3, font: 3, style: 3,
-  image: 2, decor: 2, button: 2, radius: 1, reviews: 1, location: 1, footer: 1, density: 1, titles: 1, align: 1, cards: 1,
+  motion: 4, label: 1, image: 2, decor: 2, button: 2, radius: 1, reviews: 1, location: 1, footer: 1, density: 1, titles: 1, align: 1, cards: 1,
 }
 
 const KEYS = Object.keys(DNA_OPTIONS) as DnaKey[]
@@ -40,10 +47,29 @@ const KEYS = Object.keys(DNA_OPTIONS) as DnaKey[]
 export function isDna(v: unknown): v is SiteDna {
   if (typeof v !== 'object' || v === null) return false
   const d = v as Record<string, unknown>
-  return typeof d.style === 'string' && KEYS.every((k) => (DNA_OPTIONS[k] as readonly string[]).includes(d[k] as string))
+  return (
+    typeof d.style === 'string' &&
+    KEYS.every((k) => (OPTIONAL.has(k) && d[k] === undefined) || (DNA_OPTIONS[k] as readonly string[]).includes(d[k] as string))
+  )
 }
 
-export function dnaDistance(a: SiteDna, b: SiteDna): number {
+/** Completa DNAs antigos com as dimensões novas (valor estável, derivado do próprio DNA). */
+export function normalizeDna(d: SiteDna): SiteDna {
+  if (d.motion && d.label) return d
+  let h = 2166136261
+  const s = [d.style, d.hero, d.services, d.surface, d.font].join('|')
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
+  h >>>= 0
+  return {
+    ...d,
+    motion: d.motion ?? DNA_OPTIONS.motion[h % DNA_OPTIONS.motion.length]!,
+    label: d.label ?? DNA_OPTIONS.label[(h >>> 8) % DNA_OPTIONS.label.length]!,
+  }
+}
+
+export function dnaDistance(x: SiteDna, y: SiteDna): number {
+  const a = normalizeDna(x)
+  const b = normalizeDna(y)
   let d = a.style === b.style ? 0 : WEIGHT.style
   for (const k of KEYS) if (a[k] !== b[k]) d += WEIGHT[k]
   return d
@@ -107,7 +133,7 @@ const SURFACE_NAMES: Record<SiteDna['surface'], string> = {
 
 /** Código curto e estável do DNA (ex.: "A3F9"), para identificar o site único. */
 export function dnaCode(d: SiteDna): string {
-  const s = [d.style, ...KEYS.map((k) => d[k])].join('|')
+  const s = [d.style, ...KEYS.filter((k) => !OPTIONAL.has(k)).map((k) => d[k])].join('|')
   let h = 2166136261
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
   return ((h >>> 0) % 0xffff).toString(16).toUpperCase().padStart(4, '0')

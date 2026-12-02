@@ -134,6 +134,8 @@ function parseProps(props) {
     else if (k === "scale") { t0.push("scale(" + a + ")"); t1.push("scale(" + b + ")"); }
     else if (k === "rotate") { t0.push("rotate(" + a + "deg)"); t1.push("rotate(" + b + "deg)"); }
     else if (k === "rotateX") { t0.push("perspective(700px) rotateX(" + a + "deg)"); t1.push("perspective(700px) rotateX(" + b + "deg)"); }
+    else if (k === "scaleX") { t0.push("scaleX(" + a + ")"); t1.push("scaleX(" + b + ")"); }
+    else if (k === "transformPerspective") { /* só no Motion */ }
     else { f0[k] = a; f1[k] = b; }
   }
   if (t0.length) { f0.transform = t0.join(" "); f1.transform = t1.join(" "); }
@@ -181,8 +183,10 @@ const scroll = M?.scroll || null;
 
 window.__mRun = true;
 
-/* 1. Entradas globais no Motion (palavras do título, elementos do hero, scroll reveal) */
-if (!reduced) {
+/* 1. Entradas globais no Motion (palavras do título, elementos do hero, scroll reveal).
+   Sites compostos (data-motion) têm assinatura de movimento própria, aplicada na cena "composto". */
+const ownMotion = !!(document.querySelector(".cx[data-motion],body[data-motion]") && document.querySelector("[data-scene]"));
+if (!reduced && !ownMotion) {
   const words = [...document.querySelectorAll("h1 .w")];
   if (words.length) {
     animate(words, { opacity: [0, 1], y: [24, 0], filter: ["blur(8px)", "blur(0px)"] }, { duration: 0.85, ease: [0.2, 0.7, 0.2, 1], delay: stagger(0.065) });
@@ -206,7 +210,7 @@ if (!reduced) {
       scroll(animate(el, { y: [-amt, amt] }, { ease: "linear" }), { target: el.closest("section") || el, offset: ["start end", "end start"] });
     });
   }
-} else {
+} else if (reduced) {
   rootEl.classList.remove("m-ready");
 }
 

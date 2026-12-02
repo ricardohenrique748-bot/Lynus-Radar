@@ -40,8 +40,8 @@ export function renderComposed(doc: SiteDoc, dna: SiteDna): string {
   if (P.contact) out.push(cta(doc, P, dna))
   if (P.footer) out.push(footer(P, dna))
 
-  const cls = ['cx', `s-${dna.surface}`, `r-${dna.radius}`, `b-${dna.button}`, `d-${dna.density}`, `t-${dna.titles}`, `a-${dna.align}`, `c-${dna.cards}`, `i-${dna.image}`].join(' ')
-  return pageShell(doc, css(doc), `<div class="${cls}">${out.join('\n')}</div>`)
+  const cls = ['cx', `s-${dna.surface}`, `r-${dna.radius}`, `b-${dna.button}`, `d-${dna.density}`, `t-${dna.titles}`, `a-${dna.align}`, `c-${dna.cards}`, `i-${dna.image}`, `l-${dna.label}`].join(' ')
+  return pageShell(doc, css(doc), `<div class="${cls}" data-motion="${esc(dna.motion)}">${out.join('\n')}</div>`)
 }
 
 /* ------------------------------------------------------------------ cabeçalho */
@@ -373,6 +373,18 @@ function css(doc: SiteDoc): string {
 .ft-simples{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
 .ft-cols{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:30px;padding:20px 0}.ft-cols nav{display:flex;flex-direction:column;gap:8px}.ft-cols p{display:flex;align-items:center;gap:8px;margin-top:6px}
 .ft-grande{padding:56px 0 30px}.ft-name{font-size:clamp(2.4rem,8vw,7rem);font-weight:800;line-height:.95;color:var(--ink);letter-spacing:-.04em;margin-bottom:16px}
+/* rótulos: cada site com o seu jeito (nada de "— SERVIÇOS" em todos) */
+.cx.l-italico .cx-lbl,.cx.l-italico .cx-kick{text-transform:none;letter-spacing:0;font-family:"Source Serif 4",Georgia,serif;font-style:italic;font-weight:500;font-size:1.02rem}
+.cx.l-italico .cx-kick::before,.cx.l-simples .cx-kick::before{display:none}
+.cx.l-simples .cx-lbl,.cx.l-simples .cx-kick{text-transform:none;letter-spacing:0;font-weight:600;font-size:.9rem;color:var(--mu)}
+.cx.l-numero{counter-reset:sec}.cx.l-numero .cx-lbl::before{counter-increment:sec;content:counter(sec,decimal-leading-zero) " / ";color:var(--mu);font-weight:500}
+.cx.l-numero .cx-kick::before{width:auto;height:auto;background:none;content:"●";font-size:.6rem}
+/* peças usadas pelas assinaturas de movimento */
+.cx-rule{display:block;width:72px;height:3px;margin-top:18px;background:var(--p);transform-origin:0 50%}
+.cx.a-centro .cx-head-sec .cx-rule{margin-inline:auto;transform-origin:50% 50%}
+.cx-progress{position:fixed;left:0;top:0;right:0;height:3px;z-index:60;background:var(--p);transform-origin:0 50%;transform:scaleX(0)}
+.cx .ch{display:inline-block;will-change:transform}
+.cx h1 .w{white-space:nowrap}
 @media (max-width:900px){
   .cx-head nav{display:none}.h-centro .cx-head-row nav{display:none}
   .cx-hero-in,.ab-foto,.ab-lista,.ab-caixa,.lc-lado,.sv-colunas,.hv-painel{grid-template-columns:1fr}
