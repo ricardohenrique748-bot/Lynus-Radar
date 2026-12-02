@@ -2,6 +2,7 @@ import { layoutById, LAYOUTS } from './layouts'
 import { detectMotif } from './motifs'
 import { customPreset, presetFor } from './presets'
 import { DNA_FONTS } from './compose'
+import type { SiteCopy } from './copy'
 import type { SiteDna } from './dna'
 import { styleById, stylePalette } from './styles'
 import type { CompanyInput, Section, SiteDoc } from './types'
@@ -56,6 +57,8 @@ export interface GenerateOptions {
   style?: string | null
   /** DNA de site composto (único): define estrutura, cores e fontes peça por peça. */
   dna?: SiteDna | null
+  /** Textos próprios da empresa (IA ou do site atual); sem eles, usa os textos do segmento. */
+  copy?: SiteCopy | null
 }
 
 export function generateSite(company: CompanyInput, opts: GenerateOptions): SiteDoc {
@@ -66,6 +69,7 @@ export function generateSite(company: CompanyInput, opts: GenerateOptions): Site
   const paletteChoice = pick(r, preset.palettes)
   const dna = opts.dna ?? null
   const style = styleById(dna ? dna.style : opts.style)
+  const cp = opts.copy ?? null
 
   const preferredPool = LAYOUTS.filter((l) => preset.layouts.includes(l.id))
   const pool = (preferredPool.length ? preferredPool : LAYOUTS).filter((l) => !opts.avoidLayouts?.includes(l.id))
@@ -82,29 +86,29 @@ export function generateSite(company: CompanyInput, opts: GenerateOptions): Site
   const id = () => `s${++n}`
 
   const sections: Section[] = [
-    { id: id(), type: 'header', variant: 'simple', visible: true, props: { name: company.name, cta_label: preset.ctaLabel } },
+    { id: id(), type: 'header', variant: 'simple', visible: true, props: { name: company.name, cta_label: cp?.ctaLabel || preset.ctaLabel } },
     {
       id: id(),
       type: 'hero',
       variant: 'split',
       visible: true,
       props: {
-        eyebrow: f(pick(r, preset.eyebrows)),
-        headline: f(pick(r, preset.headlines)),
-        subheadline: f(pick(r, preset.subheadlines)),
-        cta_label: preset.ctaLabel,
+        eyebrow: cp?.eyebrow || f(pick(r, preset.eyebrows)),
+        headline: cp?.headline || f(pick(r, preset.headlines)),
+        subheadline: cp?.subheadline || f(pick(r, preset.subheadlines)),
+        cta_label: cp?.ctaLabel || preset.ctaLabel,
       },
     },
-    { id: id(), type: 'about', variant: 'default', visible: true, props: { title: 'Sobre', text: f(pick(r, preset.about)) } },
+    { id: id(), type: 'about', variant: 'default', visible: true, props: { title: 'Sobre', text: cp?.about || f(pick(r, preset.about)) } },
     {
       id: id(),
       type: 'services',
       variant: pick(r, ['grid', 'list'] as const),
       visible: true,
       props: {
-        title: preset.servicesTitle,
-        intro: f(preset.servicesIntro),
-        items: preset.services.map((s) => ({ title: f(s.title), text: f(s.text) })),
+        title: cp?.servicesTitle || preset.servicesTitle,
+        intro: cp?.servicesIntro || f(preset.servicesIntro),
+        items: cp ? cp.services.map((s) => ({ ...s })) : preset.services.map((s) => ({ title: f(s.title), text: f(s.text) })),
       },
     },
     {
@@ -112,7 +116,7 @@ export function generateSite(company: CompanyInput, opts: GenerateOptions): Site
       type: 'differentials',
       variant: 'default',
       visible: true,
-      props: { title: 'Como trabalhamos', items: preset.differentials.map((s) => ({ title: f(s.title), text: f(s.text) })) },
+      props: { title: 'Como trabalhamos', items: cp ? cp.differentials.map((s) => ({ ...s })) : preset.differentials.map((s) => ({ title: f(s.title), text: f(s.text) })) },
     },
   ]
 
@@ -150,7 +154,7 @@ export function generateSite(company: CompanyInput, opts: GenerateOptions): Site
       visible: true,
       props: {
         title: 'Entre em contato',
-        text: f(preset.contactText),
+        text: cp?.contactText || f(preset.contactText),
         phone: company.phone,
         whatsapp,
         instagram: company.instagram_url,
@@ -185,7 +189,7 @@ export function generateSite(company: CompanyInput, opts: GenerateOptions): Site
     },
     seo: {
       title: `${company.name} | ${preset.label}${cidade}`.slice(0, 70),
-      description: f(pick(r, preset.about)).slice(0, 160),
+      description: (cp?.seoDescription || f(pick(r, preset.about))).slice(0, 160),
       lang: 'pt-BR',
     },
     sections,

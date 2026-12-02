@@ -1,6 +1,6 @@
-import { dnaLabel, isDna, normalizeLayoutId, pickDna, renderSite, styleById, templateLabel } from '@lynus/site-kit'
+import { copyOfDoc, dnaLabel, isDna, normalizeLayoutId, pickDna, renderSite, styleById, templateLabel } from '@lynus/site-kit'
 import { clsx } from 'clsx'
-import { ArrowLeft, Check, Download, ExternalLink, LayoutGrid, Link2, MessageCircle, Monitor, Shuffle, Smartphone, Tag, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, Download, ExternalLink, LayoutGrid, Link2, MessageCircle, Monitor, PenLine, Shuffle, Smartphone, Tag, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Alert, Badge, Button, EmptyState, Spinner } from '@/components/ui'
@@ -10,6 +10,7 @@ import { toUserMessage } from '@/lib/errors'
 import { useCurrentOrg, useOrg } from '@/providers/OrgProvider'
 import {
   buildDoc,
+  fetchAiCopy,
   orgDnas,
   segmentLabel,
   segmentOfDoc,
@@ -41,6 +42,7 @@ export function SiteEditorPage() {
   const [whatsappOpen, setWhatsappOpen] = useState(false)
   const [segmentOpen, setSegmentOpen] = useState(false)
   const [galleryOpen, setGalleryOpen] = useState(false)
+  const [rewriting, setRewriting] = useState(false)
   const [applying, setApplying] = useState<string | null>(null)
   const [copiedLink, setCopiedLink] = useState(false)
   const [msg, setMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null)
@@ -63,6 +65,7 @@ export function SiteEditorPage() {
   const currentLayoutId = normalizeLayoutId(data.doc.theme.layout)
   const currentStyle = styleById(data.doc.theme.style)?.id ?? null
   const currentDna = isDna(data.doc.theme.dna) ? data.doc.theme.dna : null
+  const currentCopy = copyOfDoc(data.doc)
   const currentTemplate = templateLabel(currentLayoutId, currentStyle, currentDna)
   const previewLink = publicPreviewUrl(site.slug)
   const segment = segmentOfDoc(data.doc)
@@ -86,7 +89,13 @@ export function SiteEditorPage() {
     try {
       await save.mutateAsync({
         // mesma semente da miniatura: o site aplicado é igual ao que foi visto na galeria
-        doc: t.style || t.dna ? templateDoc(company, t) : await buildDoc(company, { seed: String(Date.now()), layout: t.layout, segment: t.segment }),
+        doc: await (async () => {
+          // outro segmento: a IA escreve textos novos para ele (sem IA, ficam os textos padrão do segmento)
+          const copy = t.copy !== undefined ? t.copy : await fetchAiCopy(organization.id, company.id, segmentLabel(t.segment))
+          return t.style || t.dna
+            ? templateDoc(company, { ...t, copy })
+            : buildDoc(company, { seed: String(Date.now()), layout: t.layout, segment: t.segment, copy })
+        })(),
         note: `Modelo aplicado: ${label}`,
       })
       setGalleryOpen(false)
@@ -109,7 +118,7 @@ export function SiteEditorPage() {
       const dna = pickDna(Math.random, currentDna ? [...used, currentDna] : used, presetSlug)
       const label = dnaLabel(dna)
       await save.mutateAsync({
-        doc: await buildDoc(company, { seed: String(Date.now()), dna, segment }),
+        doc: await buildDoc(company, { seed: String(Date.now()), dna, segment, copy: currentCopy }),
         note: `Nova variação: ${label}`,
       })
       setMsg({ tone: 'success', text: `Novo site único aplicado: ${label}.` })
@@ -124,7 +133,10 @@ export function SiteEditorPage() {
     try {
       const label = segmentLabel(next)
       await save.mutateAsync({
-        doc: await buildDoc(company, { seed: String(Date.now()), layout: currentLayoutId, style: currentStyle, dna: currentDna, segment: next }),
+        doc: await buildDoc(company, {
+          seed: String(Date.now()), layout: currentLayoutId, style: currentStyle, dna: currentDna, segment: next,
+          copy: await fetchAiCopy(organization.id, company.id, segmentLabel(next)),
+        }),
         note: `Segmento alterado para ${label}`,
       })
       setSegmentOpen(false)
@@ -132,6 +144,28 @@ export function SiteEditorPage() {
     } catch (e) {
       setSegmentOpen(false)
       setMsg({ tone: 'danger', text: toUserMessage(e) })
+    }
+  }
+
+  async function rewriteCopy() {
+    if (!company) return
+    setMsg(null)
+    setRewriting(true)
+    try {
+      const copy = await fetchAiCopy(organization.id, company.id, currentSegmentLabel)
+      if (!copy) {
+        setMsg({ tone: 'danger', text: 'A IA não respondeu agora (pode estar sobrecarregada). Tente de novo em instantes.' })
+        return
+      }
+      await save.mutateAsync({
+        doc: await buildDoc(company, { seed: String(Date.now()), layout: currentLayoutId, style: currentStyle, dna: currentDna, segment, copy }),
+        note: 'Textos reescritos pela IA',
+      })
+      setMsg({ tone: 'success', text: 'Textos reescritos pela IA. A versão anterior ficou no histórico.' })
+    } catch (e) {
+      setMsg({ tone: 'danger', text: toUserMessage(e) })
+    } finally {
+      setRewriting(false)
     }
   }
 
@@ -166,6 +200,12 @@ export function SiteEditorPage() {
             <Button size="sm" variant="secondary" icon={<LayoutGrid className="size-4 text-brand-strong" />} disabled={save.isPending}
               onClick={() => setGalleryOpen(true)} title="Escolher um modelo: sites únicos ou layouts animados">
               Modelos
+            </Button>
+          )}
+          {editable && company && (
+            <Button size="sm" variant="ghost" icon={<PenLine className="size-4" />} loading={rewriting} disabled={save.isPending}
+              onClick={() => void rewriteCopy()} title="A IA escreve títulos, serviços e textos próprios desta empresa">
+              Reescrever textos (IA)
             </Button>
           )}
           {editable && company && (
@@ -243,6 +283,7 @@ export function SiteEditorPage() {
         <TemplateGallery
           company={company}
           siteSegment={segment ?? { preset: data.doc.theme.preset }}
+          siteCopy={currentCopy}
           usedDnas={usedDnas.data ?? []}
           currentDna={currentDna}
           currentLayout={currentLayoutId}

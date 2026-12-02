@@ -10,6 +10,8 @@ import {
   presetFor,
   renderSite,
   safeHref,
+  normalizeCopy,
+  copyOfDoc,
   DNA_OPTIONS,
   pickDna,
   dnaDistance,
@@ -333,5 +335,46 @@ describe('site-kit — sites únicos por DNA', () => {
     expect(new Set(list.map((d) => JSON.stringify(d))).size).toBe(24)
     for (const d of list) expect(dnaDistance(d, used[0]!)).toBeGreaterThan(0)
     expect(new Set(list.map((d) => d.hero)).size).toBeGreaterThanOrEqual(6)
+  })
+})
+
+describe('site-kit — textos escritos pela IA', () => {
+  const ai = {
+    eyebrow: 'Oficina na Vila São Jorge',
+    headline: 'Seu carro em mãos de quem entende',
+    subheadline: 'Diagnóstico com scanner e conserto explicado antes de começar.',
+    about: 'A Auto Mecânica JF cuida de revisão, freios e injeção na Vila São Jorge.',
+    servicesTitle: 'O que fazemos',
+    servicesIntro: 'Manutenção preventiva e corretiva.',
+    services: [{ title: 'Injeção eletrônica', text: 'Scanner e limpeza de bicos.' }, { title: 'Freios', text: 'Pastilhas e discos.' }, { title: '', text: 'sem título é descartado' }],
+    differentials: [{ title: 'Diagnóstico claro', text: 'Mostramos a peça gasta.' }, { title: 'Atendimento direto', text: 'Fala com o mecânico.' }],
+    ctaLabel: 'Pedir orçamento',
+    contactText: 'Chame no WhatsApp.',
+    seoDescription: 'x'.repeat(400),
+  }
+
+  it('usa os textos da IA no site, limpa itens vazios e corta tamanhos', () => {
+    const copy = normalizeCopy(ai)!
+    expect(copy.services).toHaveLength(2)
+    expect(copy.seoDescription.length).toBeLessThanOrEqual(160)
+    const doc = generateSite(company, { nicheSlug: 'oficinas', copy })
+    const html = renderSite(doc)
+    expect(html).toContain('Seu carro em mãos de quem entende'.split(' ')[0])
+    expect(html).toContain('Injeção eletrônica')
+    expect(html).not.toContain('Troca de óleo e filtros')
+    expect(validateDoc(doc)).toBe(true)
+  })
+
+  it('resposta incompleta ou inválida da IA cai nos textos padrão do segmento', () => {
+    expect(normalizeCopy(null)).toBeNull()
+    expect(normalizeCopy({ ...ai, headline: '' })).toBeNull()
+    expect(normalizeCopy({ ...ai, services: [{ title: 'Só um', text: 'item' }] })).toBeNull()
+  })
+
+  it('trocar layout/modelo mantém os textos atuais do site', () => {
+    const doc = generateSite(company, { nicheSlug: 'oficinas', copy: normalizeCopy(ai) })
+    const again = generateSite(company, { nicheSlug: 'oficinas', layout: 'rota', copy: copyOfDoc(doc) })
+    expect(JSON.stringify(again.sections)).toContain('Diagnóstico claro')
+    expect(again.seo.description).toBe(doc.seo.description)
   })
 })

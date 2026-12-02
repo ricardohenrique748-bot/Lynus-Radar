@@ -1,4 +1,4 @@
-import { generateSite, isDna, leastUsedLayout, normalizeLayoutId, pickDna, presetFor, presetSlugFor, validateDoc, type CompanyInput, type SiteDna, type SiteDoc } from '@lynus/site-kit'
+import { generateSite, isDna, normalizeCopy, type SiteCopy, leastUsedLayout, normalizeLayoutId, pickDna, presetFor, presetSlugFor, validateDoc, type CompanyInput, type SiteDna, type SiteDoc } from '@lynus/site-kit'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { slugify } from '@/lib/format'
 import { getSupabase } from '@/lib/supabase'
@@ -60,10 +60,26 @@ async function generateOptsFor(company: CompanyForSite, choice: SegmentChoice) {
 
 export async function buildDoc(
   company: CompanyForSite,
-  opts: { seed?: string; layout?: string; style?: string | null; dna?: SiteDna | null; segment?: SegmentChoice } = {},
+  opts: { seed?: string; layout?: string; style?: string | null; dna?: SiteDna | null; segment?: SegmentChoice; copy?: SiteCopy | null } = {},
 ): Promise<SiteDoc> {
   const { presetSlug: _p, ...g } = await generateOptsFor(company, opts.segment ?? null)
-  return generateSite(toInput(company), { ...g, seed: opts.seed, layout: opts.layout, style: opts.style, dna: opts.dna })
+  return generateSite(toInput(company), { ...g, seed: opts.seed, layout: opts.layout, style: opts.style, dna: opts.dna, copy: opts.copy })
+}
+
+/**
+ * Textos do site escritos pela IA (Edge Function "site-copy", Gemini).
+ * Qualquer falha (IA fora do ar, limite, resposta ruim) devolve null: o site usa os textos do segmento.
+ */
+export async function fetchAiCopy(orgId: string, companyId: string, segment: string | null): Promise<SiteCopy | null> {
+  try {
+    const { data, error } = await getSupabase().functions.invoke('site-copy', {
+      body: { organization_id: orgId, company_id: companyId, segment: segment ?? undefined },
+    })
+    if (error) return null
+    return normalizeCopy((data as { copy?: unknown } | null)?.copy)
+  } catch {
+    return null
+  }
 }
 
 /** Semente fixa da galeria: a miniatura e o site aplicado saem idênticos. */
@@ -72,9 +88,9 @@ export const TEMPLATE_SEED = 'galeria'
 /** Site de um template para um segmento já definido (síncrono: usado nas miniaturas e ao aplicar). */
 export function templateDoc(
   company: CompanyForSite,
-  t: { layout: string; style: string | null; dna?: SiteDna | null; segment: Exclude<SegmentChoice, null> },
+  t: { layout: string; style: string | null; dna?: SiteDna | null; segment: Exclude<SegmentChoice, null>; copy?: SiteCopy | null },
 ): SiteDoc {
-  const base = { layout: t.layout, style: t.style, dna: t.dna, seed: TEMPLATE_SEED }
+  const base = { layout: t.layout, style: t.style, dna: t.dna, copy: t.copy, seed: TEMPLATE_SEED }
   return 'custom' in t.segment
     ? generateSite(toInput(company), { ...base, nicheSlug: null, segment: t.segment.custom })
     : generateSite(toInput(company), { ...base, nicheSlug: t.segment.preset, nicheChosen: true })
@@ -134,7 +150,7 @@ export function useGenerateSites(orgId: string) {
       const sb = getSupabase()
       const { data, error } = await sb.from('companies').select(COMPANY_FIELDS).eq('organization_id', orgId).in('id', companyIds)
       if (error) throw error
-      const results: Array<{ companyId: string; name: string; siteId?: string; error?: string }> = []
+      const results: Array<{ companyId: string; name: string; siteId?: string; error?: string; aiCopy?: boolean }> = []
       // cada site novo recebe o DNA mais diferente possível de todos os sites já criados
       const used = await orgDnas(orgId)
       for (const company of (data ?? []) as unknown as CompanyForSite[]) {
@@ -142,14 +158,15 @@ export function useGenerateSites(orgId: string) {
           const { presetSlug, ...g } = await generateOptsFor(company, segment)
           const dna = pickDna(Math.random, used, presetSlug)
           used.push(dna)
-          const doc = generateSite(toInput(company), { ...g, dna })
+          const copy = await fetchAiCopy(orgId, company.id, segmentLabel(segment, presetSlug))
+          const doc = generateSite(toInput(company), { ...g, dna, copy })
           const { data: siteId, error: rpcErr } = await sb.rpc('create_generated_site', {
             p_company: company.id,
             p_slug: slugify(company.name, 50),
             p_doc: doc as unknown as Json,
           })
           if (rpcErr) throw rpcErr
-          results.push({ companyId: company.id, name: company.name, siteId: siteId as string })
+          results.push({ companyId: company.id, name: company.name, siteId: siteId as string, aiCopy: Boolean(copy) })
         } catch (e) {
           results.push({ companyId: company.id, name: company.name, error: e instanceof Error ? e.message : String(e) })
         }

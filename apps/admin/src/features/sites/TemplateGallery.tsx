@@ -5,10 +5,11 @@ import { clsx } from 'clsx'
 import { AlertTriangle, Check, RefreshCw, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button, Input, Spinner } from '@/components/ui'
+import type { SiteCopy } from '@lynus/site-kit'
 import { templateDoc, type CompanyForSite, type SegmentChoice } from './api'
 
 type Segment = Exclude<SegmentChoice, null>
-export type TemplatePick = { layout: string; style: string | null; dna: SiteDna | null; segment: Segment }
+export type TemplatePick = { layout: string; style: string | null; dna: SiteDna | null; segment: Segment; copy?: SiteCopy | null }
 
 const PAGE = 24
 
@@ -49,6 +50,8 @@ const SURF_TXT: Record<SiteDna['surface'], string> = { claro: 'fundo claro', pap
 interface TemplateGalleryProps {
   company: CompanyForSite
   siteSegment: Segment
+  /** Textos atuais do site (miniaturas mostram o texto real; outro segmento ganha texto novo ao aplicar). */
+  siteCopy?: SiteCopy | null
   /** DNAs já usados na organização: a galeria só sugere sites diferentes deles. */
   usedDnas: SiteDna[]
   currentDna: SiteDna | null
@@ -64,7 +67,7 @@ interface TemplateGalleryProps {
  * botões…) diferentes entre si e de todos os sites já gerados; "Assinatura" são os layouts animados.
  * Cada miniatura é o site de verdade com os dados da empresa, e o aplicado sai igual.
  */
-export function TemplateGallery({ company, siteSegment, usedDnas, currentDna, currentLayout, currentStyle, applying, onApply, onClose }: TemplateGalleryProps) {
+export function TemplateGallery({ company, siteSegment, siteCopy, usedDnas, currentDna, currentLayout, currentStyle, applying, onApply, onClose }: TemplateGalleryProps) {
   const siteKey = segKey(siteSegment)
   const [seg, setSeg] = useState<string>(siteKey)
   const [tab, setTab] = useState<'unicos' | 'assinatura'>('unicos')
@@ -177,7 +180,7 @@ export function TemplateGallery({ company, siteSegment, usedDnas, currentDna, cu
                     <Card
                       key={id}
                       company={company}
-                      pick={{ layout: 'composto', style: d.style, dna: d, segment }}
+                      pick={{ layout: 'composto', style: d.style, dna: d, segment, copy: changesSegment ? undefined : siteCopy }}
                       title={dnaLabel(d)}
                       subtitle={`${HERO_TXT[d.hero]} · ${SVC_TXT[d.services]} · ${SURF_TXT[d.surface]}`}
                       current={false}
@@ -194,7 +197,7 @@ export function TemplateGallery({ company, siteSegment, usedDnas, currentDna, cu
                     <Card
                       key={id}
                       company={company}
-                      pick={{ layout: s.layout, style: s.style, dna: null, segment }}
+                      pick={{ layout: s.layout, style: s.style, dna: null, segment, copy: changesSegment ? undefined : siteCopy }}
                       title={`${layoutById(s.layout).label} · ${styleById(s.style)?.label ?? ''}`}
                       subtitle={layoutById(s.layout).description}
                       current={!changesSegment && !currentDna && s.layout === currentLayout && s.style === currentStyle}

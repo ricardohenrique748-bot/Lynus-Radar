@@ -12,7 +12,7 @@ interface AuthContextValue {
   mustChangePassword: boolean
   signIn(email: string, password: string): Promise<{ mustChangePassword: boolean }>
   signInWithGoogle(redirectPath?: string): Promise<void>
-  signUp(email: string, password: string, fullName: string, redirectPath?: string): Promise<{ needsConfirmation: boolean }>
+  signUp(email: string, password: string, fullName: string, redirectPath?: string): Promise<{ needsConfirmation: boolean; alreadyRegistered: boolean }>
   sendPasswordReset(email: string): Promise<void>
   updatePassword(password: string): Promise<void>
   signOut(): Promise<void>
@@ -78,7 +78,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           },
         })
         if (error) throw error
-        return { needsConfirmation: !data.session }
+        // e-mail já cadastrado: o Supabase devolve um usuário sem identidades e não envia nada
+        return { needsConfirmation: !data.session, alreadyRegistered: data.user?.identities?.length === 0 }
       },
       async sendPasswordReset(email) {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {

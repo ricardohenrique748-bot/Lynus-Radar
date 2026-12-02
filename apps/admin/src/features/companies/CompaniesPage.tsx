@@ -209,7 +209,7 @@ export function CompaniesPage() {
         )}
         {data && data.rows.length > 0 && (
           <div className={clsx('overflow-x-auto transition-opacity', isFetching && 'opacity-60')}>
-            <table className="w-full min-w-[1120px] text-sm">
+            <table className="w-full min-w-[920px] text-sm">
               <thead>
                 <tr className="border-b border-line text-left text-[11px] uppercase tracking-wider text-ink-3">
                   {canWrite && <th className="w-10 pl-5"><span className="sr-only">Selecionar</span></th>}
@@ -218,7 +218,6 @@ export function CompaniesPage() {
                   <th className="px-3 py-2.5 font-medium">Local</th>
                   <th className="px-3 py-2.5 font-medium">Site</th>
                   <th className="px-3 py-2.5 font-medium">Google</th>
-                  <th className="px-3 py-2.5 font-medium">Telefone</th>
                   <th className="px-3 py-2.5 font-medium">Andamento</th>
                   <th className="px-5 py-2.5 text-right font-medium">Status</th>
                 </tr>
@@ -260,12 +259,13 @@ export function CompaniesPage() {
                           {c.niche?.name ?? 'Sem nicho'}
                           {closed && <span className="ml-2 text-danger">fechada</span>}
                         </p>
+                        {c.phone && <p className="whitespace-nowrap text-xs text-ink-2">{c.phone}</p>}
                       </td>
-                      <td className="px-3 py-3 text-ink-2">
+                      <td className="max-w-[200px] px-3 py-3 text-xs text-ink-2">
                         {[c.neighborhood, c.city, c.state].filter(Boolean).join(' · ') || '—'}
                       </td>
                       <td className="px-3 py-3"><Badge tone={st.tone}>{st.label}</Badge></td>
-                      <td className="px-3 py-3 text-ink-2">
+                      <td className="whitespace-nowrap px-3 py-3 text-ink-2">
                         {c.google_rating !== null ? (
                           <span className="inline-flex items-center gap-1">
                             <Star className="size-3.5 fill-warning text-warning" />
@@ -281,8 +281,7 @@ export function CompaniesPage() {
                           </a>
                         )}
                       </td>
-                      <td className="whitespace-nowrap px-3 py-3 text-ink-2">{c.phone ?? '—'}</td>
-                      <td className="max-w-[260px] px-3 py-3">
+                      <td className="max-w-[220px] px-3 py-3">
                         <button
                           type="button"
                           onClick={() =>

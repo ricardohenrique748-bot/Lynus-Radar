@@ -221,8 +221,9 @@ export function SignupPage() {
     setFormError(null)
     setBusy(true)
     try {
-      const { needsConfirmation } = await signUp(parsed.data.email, parsed.data.password, parsed.data.fullName, next)
-      if (needsConfirmation) setSentTo(parsed.data.email)
+      const { needsConfirmation, alreadyRegistered } = await signUp(parsed.data.email, parsed.data.password, parsed.data.fullName, next)
+      if (alreadyRegistered) setFormError('Este e-mail já tem uma conta. Use “Entrar” com a sua senha.')
+      else if (needsConfirmation) setSentTo(parsed.data.email)
       else navigate(next, { replace: true })
     } catch (err) {
       setFormError(toUserMessage(err))
