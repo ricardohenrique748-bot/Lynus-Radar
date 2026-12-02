@@ -39,8 +39,10 @@ const PHOTO_SETS: Record<string, PhotoPair[]> = {
     { hero: u('photo-1552566626-52f8b828add9'), secondary: u('photo-1517248135467-4c7edcad34c4', 1000), alt: 'Ambiente acolhedor de gastronomia' },
   ],
   auto: [
-    { hero: u('photo-1486006920555-c77dce18193b'), secondary: u('photo-1530046339160-ce3e530c7d2f', 1000), alt: 'Manutenção automotiva especializada' },
-    { hero: u('photo-1613214149922-f1809c99b414'), secondary: u('photo-1486006920555-c77dce18193b', 1000), alt: 'Oficina mecânica equipada' },
+    { hero: u('photo-1625047509248-ec889cbff17f'), secondary: u('photo-1530046339160-ce3e530c7d2f', 1000), alt: 'Manutenção automotiva especializada' },
+    { hero: u('photo-1613214149922-f1809c99b414'), secondary: u('photo-1619642751034-765dfdf7c58e', 1000), alt: 'Oficina mecânica equipada' },
+    { hero: u('photo-1619642751034-765dfdf7c58e'), secondary: u('photo-1487754180451-c456f719a1fc', 1000), alt: 'Mecânico trabalhando no motor' },
+    { hero: u('photo-1487754180451-c456f719a1fc'), secondary: u('photo-1625047509248-ec889cbff17f', 1000), alt: 'Troca de óleo e revisão' },
     { hero: u('photo-1530046339160-ce3e530c7d2f'), secondary: u('photo-1613214149922-f1809c99b414', 1000), alt: 'Diagnóstico e reparo veicular' },
   ],
   logistics: [

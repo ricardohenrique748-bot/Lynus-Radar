@@ -1,11 +1,16 @@
-import { PRESETS, STYLES, TEMPLATES, layoutById, presetFor, renderSite, stylesFor, type SiteStyle } from '@lynus/site-kit'
+import {
+  diverseDnas, dnaLabel, layoutById, PRESETS, presetFor, renderSite, seededRandom, styleById, stylesFor, type SiteDna,
+} from '@lynus/site-kit'
 import { clsx } from 'clsx'
-import { AlertTriangle, Check, Search, X } from 'lucide-react'
+import { AlertTriangle, Check, RefreshCw, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button, Input, Spinner } from '@/components/ui'
 import { templateDoc, type CompanyForSite, type SegmentChoice } from './api'
 
 type Segment = Exclude<SegmentChoice, null>
+export type TemplatePick = { layout: string; style: string | null; dna: SiteDna | null; segment: Segment }
+
+const PAGE = 24
 
 /** Palavras que levam a cada segmento na busca (sem acento, minúsculas). */
 const SEGMENT_WORDS: Record<string, string[]> = {
@@ -31,27 +36,40 @@ function segmentFromSearch(term: string): string | null {
 
 const segKey = (s: Segment) => ('custom' in s ? 'custom' : s.preset)
 
+const HERO_TXT: Record<SiteDna['hero'], string> = {
+  dividido: 'topo dividido', 'foto-cheia': 'foto em tela cheia', central: 'topo centralizado', cartao: 'cartão sobre a foto',
+  cartaz: 'título gigante', painel: 'painel colorido', moldura: 'foto em arco', colagem: 'colagem de fotos',
+}
+const SVC_TXT: Record<SiteDna['services'], string> = {
+  cartoes: 'serviços em cartões', linhas: 'serviços em linhas', numeros: 'números grandes', icones: 'serviços com ícones',
+  zigue: 'serviços em zigue-zague', bento: 'serviços em mosaico', trilha: 'serviços em etapas', colunas: 'serviços em colunas',
+}
+const SURF_TXT: Record<SiteDna['surface'], string> = { claro: 'fundo claro', papel: 'fundo papel', escuro: 'fundo escuro', tinta: 'fundo na cor', contraste: 'topo escuro' }
+
 interface TemplateGalleryProps {
   company: CompanyForSite
-  /** Segmento atual do site: a galeria abre nele. */
   siteSegment: Segment
+  /** DNAs já usados na organização: a galeria só sugere sites diferentes deles. */
+  usedDnas: SiteDna[]
+  currentDna: SiteDna | null
   currentLayout: string
   currentStyle: string | null
-  /** Template sendo aplicado agora (mostra carregando no cartão). */
   applying: string | null
-  onApply: (t: { layout: string; style: string | null; segment: Segment }) => void
+  onApply: (t: TemplatePick) => void
   onClose: () => void
 }
 
 /**
- * Galeria de templates por segmento: cada cartão é o site de verdade (textos, fotos e ícones
- * do segmento, na estrutura e no estilo do template). O site aplicado sai igual à miniatura.
+ * Galeria de sites: "Únicos" são combinações de peças (topo, serviços, fundo, fontes, fotos,
+ * botões…) diferentes entre si e de todos os sites já gerados; "Assinatura" são os layouts animados.
+ * Cada miniatura é o site de verdade com os dados da empresa, e o aplicado sai igual.
  */
-export function TemplateGallery({ company, siteSegment, currentLayout, currentStyle, applying, onApply, onClose }: TemplateGalleryProps) {
+export function TemplateGallery({ company, siteSegment, usedDnas, currentDna, currentLayout, currentStyle, applying, onApply, onClose }: TemplateGalleryProps) {
   const siteKey = segKey(siteSegment)
   const [seg, setSeg] = useState<string>(siteKey)
-  const [layout, setLayout] = useState('')
-  const [allStyles, setAllStyles] = useState(false)
+  const [tab, setTab] = useState<'unicos' | 'assinatura'>('unicos')
+  const [pages, setPages] = useState(1)
+  const [round, setRound] = useState(0)
   const [q, setQ] = useState('')
 
   useEffect(() => {
@@ -60,13 +78,12 @@ export function TemplateGallery({ company, siteSegment, currentLayout, currentSt
     return () => window.removeEventListener('keydown', onKey)
   }, [applying, onClose])
 
-  // digitar um ramo ("mecânica", "frete"…) leva direto ao segmento
   const term = norm(q)
   const searchSeg = segmentFromSearch(term)
   useEffect(() => {
     if (searchSeg) {
       setSeg(searchSeg)
-      setLayout('')
+      setPages(1)
     }
   }, [searchSeg])
 
@@ -74,23 +91,24 @@ export function TemplateGallery({ company, siteSegment, currentLayout, currentSt
   const presetSlug = 'custom' in segment ? 'generico' : segment.preset
   const segLabel = 'custom' in segment ? segment.custom : presetFor(presetSlug).label
   const siteLabel = 'custom' in siteSegment ? siteSegment.custom : presetFor(siteSegment.preset).label
-  const segLayouts = presetFor(presetSlug).layouts
-  const styles: SiteStyle[] = allStyles ? STYLES : stylesFor(presetSlug)
   const changesSegment = seg !== siteKey
 
-  const list = useMemo(() => {
-    const textTerm = searchSeg ? '' : term
-    const out: Array<{ id: string; layout: string; style: SiteStyle }> = []
-    // estilo por estilo, passando por todas as estruturas: a primeira linha já mostra variedade
-    for (const st of styles) {
-      for (const l of segLayouts) {
-        if (layout && l !== layout) continue
-        if (textTerm && !norm(`${layoutById(l).label} ${st.label}`).includes(textTerm)) continue
-        out.push({ id: `${l}:${st.id}`, layout: l, style: st })
-      }
+  // sites únicos: cada lote é diferente dos anteriores e de todos os sites já gerados
+  const dnas = useMemo(() => {
+    const out: SiteDna[] = []
+    const avoid = [...usedDnas, ...(currentDna ? [currentDna] : [])]
+    for (let p = 0; p < pages; p++) {
+      const rand = seededRandom(`${company.id}|${seg}|${round}|${p}`)
+      out.push(...diverseDnas(rand, PAGE, presetSlug, [...avoid, ...out]))
     }
     return out
-  }, [styles, segLayouts, layout, term, searchSeg])
+  }, [company.id, seg, round, pages, presetSlug, usedDnas, currentDna])
+
+  // assinatura: cada layout do segmento uma vez, cada um com uma cor diferente
+  const signatures = useMemo(() => {
+    const styles = stylesFor(presetSlug)
+    return presetFor(presetSlug).layouts.map((l, k) => ({ layout: l, style: styles[k % styles.length]!.id }))
+  }, [presetSlug])
 
   return (
     <div
@@ -106,9 +124,9 @@ export function TemplateGallery({ company, siteSegment, currentLayout, currentSt
         <div className="space-y-3 border-b border-line p-4 sm:p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h2 id="tpl-title" className="font-display text-lg font-semibold text-ink">Templates · {segLabel}</h2>
+              <h2 id="tpl-title" className="font-display text-lg font-semibold text-ink">Modelos de site · {segLabel}</h2>
               <p className="text-xs text-ink-3">
-                Cada miniatura é o site pronto com os dados desta empresa. Clique para aplicar — a versão anterior fica no histórico.
+                Cada miniatura é o site pronto com os dados desta empresa. Os “únicos” nunca repetem a combinação de outro site seu.
               </p>
             </div>
             <button onClick={onClose} disabled={Boolean(applying)} aria-label="Fechar" className="rounded-md p-1 text-ink-3 hover:bg-surface-2 hover:text-ink">
@@ -116,94 +134,140 @@ export function TemplateGallery({ company, siteSegment, currentLayout, currentSt
             </button>
           </div>
 
-          <div className="relative w-full sm:w-80">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar: mecânica, frete, pizza, Grafite…" aria-label="Buscar template" className="pl-9" />
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative w-full sm:w-72">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Segmento: mecânica, frete, pizza…" aria-label="Buscar segmento" className="pl-9" />
+            </div>
+            <div className="flex rounded-lg border border-line-strong p-0.5 text-xs">
+              {(['unicos', 'assinatura'] as const).map((t) => (
+                <button key={t} onClick={() => setTab(t)} aria-pressed={tab === t}
+                  className={clsx('rounded-md px-3 py-1.5 font-medium', tab === t ? 'bg-surface-3 text-ink' : 'text-ink-3 hover:text-ink-2')}>
+                  {t === 'unicos' ? 'Sites únicos' : 'Assinatura animada'}
+                </button>
+              ))}
+            </div>
           </div>
 
           <Row label="Segmento">
             {'custom' in siteSegment && (
-              <Chip on={seg === 'custom'} onClick={() => { setSeg('custom'); setLayout(''); setQ('') }}>{`${siteSegment.custom} (deste site)`}</Chip>
+              <Chip on={seg === 'custom'} onClick={() => { setSeg('custom'); setPages(1); setQ('') }}>{`${siteSegment.custom} (deste site)`}</Chip>
             )}
             {PRESETS.map((p) => (
-              <Chip key={p.slug} on={seg === p.slug} onClick={() => { setSeg(p.slug); setLayout(''); setQ('') }}>
+              <Chip key={p.slug} on={seg === p.slug} onClick={() => { setSeg(p.slug); setPages(1); setQ('') }}>
                 {p.slug === siteKey ? `${p.label} (deste site)` : p.label}
               </Chip>
-            ))}
-          </Row>
-          <Row label="Estrutura">
-            <Chip on={!layout} onClick={() => setLayout('')}>Todas</Chip>
-            {segLayouts.map((id) => (
-              <Chip key={id} on={layout === id} onClick={() => setLayout(id)} title={layoutById(id).description}>{layoutById(id).label}</Chip>
             ))}
           </Row>
 
           {changesSegment && (
             <p className="flex items-start gap-2 rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-xs text-ink-2">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-brand-strong" />
-              Este site é de “{siteLabel}”. Aplicar um template de “{segLabel}” troca também os textos, serviços, ícones e fotos para {segLabel}.
+              Este site é de “{siteLabel}”. Aplicar um modelo de “{segLabel}” troca também os textos, serviços, ícones e fotos para {segLabel}.
             </p>
           )}
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 sm:p-5">
-          {list.length === 0 ? (
-            <div className="py-16 text-center text-sm text-ink-3">
-              Nenhum template encontrado.{' '}
-              <button className="text-brand-strong hover:underline" onClick={() => { setLayout(''); setQ('') }}>Limpar busca</button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {list.map((t) => {
-                const isCurrent = !changesSegment && t.layout === currentLayout && t.style.id === currentStyle
-                return (
-                  <button
-                    key={t.id}
-                    disabled={Boolean(applying)}
-                    onClick={() => onApply({ layout: t.layout, style: t.style.id, segment })}
-                    className={clsx(
-                      'group overflow-hidden rounded-xl border text-left transition-all hover:-translate-y-0.5 hover:border-brand disabled:cursor-wait',
-                      isCurrent ? 'border-brand ring-2 ring-brand/30' : 'border-line-strong',
-                    )}
-                  >
-                    <Thumb company={company} layout={t.layout} style={t.style.id} segment={segment} />
-                    <div className="flex items-center justify-between gap-2 bg-surface-2 px-3 py-2.5">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="flex shrink-0 overflow-hidden rounded-full border border-line-strong" aria-hidden="true">
-                          <i className="block size-3.5" style={{ background: t.style.primary }} />
-                          <i className="block size-3.5" style={{ background: t.style.accent }} />
-                        </span>
-                        <div className="min-w-0">
-                          <p className="truncate text-xs font-medium text-ink">{layoutById(t.layout).label} · {t.style.label}</p>
-                          <p className="truncate text-[10px] text-ink-3">{segLabel}</p>
-                        </div>
-                      </div>
-                      {applying === t.id ? <Spinner className="size-3.5" /> : isCurrent ? <Check className="size-3.5 text-brand-strong" /> : null}
-                    </div>
-                  </button>
-                )
-              })}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {tab === 'unicos'
+              ? dnas.map((d) => {
+                  const id = `dna:${dnaLabel(d)}`
+                  return (
+                    <Card
+                      key={id}
+                      company={company}
+                      pick={{ layout: 'composto', style: d.style, dna: d, segment }}
+                      title={dnaLabel(d)}
+                      subtitle={`${HERO_TXT[d.hero]} · ${SVC_TXT[d.services]} · ${SURF_TXT[d.surface]}`}
+                      current={false}
+                      busy={applying === id}
+                      disabled={Boolean(applying)}
+                      onApply={(t) => onApply(t)}
+                      swatch={d.style}
+                    />
+                  )
+                })
+              : signatures.map((s) => {
+                  const id = `${s.layout}:${s.style}`
+                  return (
+                    <Card
+                      key={id}
+                      company={company}
+                      pick={{ layout: s.layout, style: s.style, dna: null, segment }}
+                      title={`${layoutById(s.layout).label} · ${styleById(s.style)?.label ?? ''}`}
+                      subtitle={layoutById(s.layout).description}
+                      current={!changesSegment && !currentDna && s.layout === currentLayout && s.style === currentStyle}
+                      busy={applying === id}
+                      disabled={Boolean(applying)}
+                      onApply={(t) => onApply(t)}
+                      swatch={s.style}
+                    />
+                  )
+                })}
+          </div>
+          {tab === 'unicos' && (
+            <div className="mt-6 flex flex-wrap justify-center gap-2">
+              <Button variant="secondary" onClick={() => setPages((p) => p + 1)} disabled={Boolean(applying)}>Mostrar mais {PAGE}</Button>
+              <Button variant="ghost" icon={<RefreshCw className="size-4" />} onClick={() => { setRound((r) => r + 1); setPages(1) }} disabled={Boolean(applying)}>
+                Sortear outros
+              </Button>
             </div>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3 sm:px-5">
-          <span className="text-xs text-ink-3">
-            {list.length} templates para {segLabel}
-            {' · '}
-            <button className="text-brand-strong hover:underline" onClick={() => setAllStyles((v) => !v)}>
-              {allStyles ? 'só as cores indicadas' : `ver todas as ${STYLES.length} cores`}
-            </button>
-            {' · '}
-            {TEMPLATES.length} no catálogo
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3 text-xs text-ink-3 sm:px-5">
+          <span>
+            {tab === 'unicos'
+              ? `${dnas.length} sites únicos para ${segLabel} · ${usedDnas.length} combinações já usadas foram evitadas`
+              : `${signatures.length} layouts animados indicados para ${segLabel}`}
           </span>
-          <Button size="sm" variant="ghost" disabled={Boolean(applying)} onClick={() => onApply({ layout: currentLayout, style: null, segment: siteSegment })}
-            title="Mantém a estrutura atual com as cores originais do segmento">
-            Usar cores originais do segmento
-          </Button>
         </div>
       </div>
     </div>
+  )
+}
+
+function Card({
+  company, pick, title, subtitle, current, busy, disabled, onApply, swatch,
+}: {
+  company: CompanyForSite
+  pick: TemplatePick
+  title: string
+  subtitle: string
+  current: boolean
+  busy: boolean
+  disabled: boolean
+  onApply: (t: TemplatePick) => void
+  swatch: string
+}) {
+  const st = styleById(swatch)
+  return (
+    <button
+      disabled={disabled}
+      onClick={() => onApply(pick)}
+      className={clsx(
+        'group overflow-hidden rounded-xl border text-left transition-all hover:-translate-y-0.5 hover:border-brand disabled:cursor-wait',
+        current ? 'border-brand ring-2 ring-brand/30' : 'border-line-strong',
+      )}
+    >
+      <Thumb company={company} pick={pick} />
+      <div className="flex items-center justify-between gap-2 bg-surface-2 px-3 py-2.5">
+        <div className="flex min-w-0 items-center gap-2">
+          {st && (
+            <span className="flex shrink-0 overflow-hidden rounded-full border border-line-strong" aria-hidden="true">
+              <i className="block size-3.5" style={{ background: st.primary }} />
+              <i className="block size-3.5" style={{ background: st.accent }} />
+            </span>
+          )}
+          <div className="min-w-0">
+            <p className="truncate text-xs font-medium text-ink">{title}</p>
+            <p className="truncate text-[10px] text-ink-3">{subtitle}</p>
+          </div>
+        </div>
+        {busy ? <Spinner className="size-3.5" /> : current ? <Check className="size-3.5 text-brand-strong" /> : null}
+      </div>
+    </button>
   )
 }
 
@@ -216,11 +280,10 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-function Chip({ on, onClick, title, children }: { on: boolean; onClick: () => void; title?: string; children: string }) {
+function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: string }) {
   return (
     <button
       onClick={onClick}
-      title={title}
       aria-pressed={on}
       className={clsx('rounded-full border px-2.5 py-1 text-xs transition-colors', on ? 'border-brand bg-brand-soft text-ink' : 'border-line-strong text-ink-3 hover:text-ink')}
     >
@@ -230,7 +293,7 @@ function Chip({ on, onClick, title, children }: { on: boolean; onClick: () => vo
 }
 
 /** Miniatura real do site: só monta quando aparece na tela (sem scripts, sem interação). */
-function Thumb({ company, layout, style, segment }: { company: CompanyForSite; layout: string; style: string; segment: Segment }) {
+function Thumb({ company, pick }: { company: CompanyForSite; pick: TemplatePick }) {
   const ref = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(false)
   useEffect(() => {
@@ -242,18 +305,18 @@ function Thumb({ company, layout, style, segment }: { company: CompanyForSite; l
     io.observe(el)
     return () => io.disconnect()
   }, [])
-  const segId = 'custom' in segment ? `c:${segment.custom}` : segment.preset
+  const key = JSON.stringify(pick)
   const html = useMemo(
-    () => (visible ? renderSite(templateDoc(company, { layout, style, segment })) : ''),
-    // segment é recriado a cada render; segId identifica o mesmo segmento
+    () => (visible ? renderSite(templateDoc(company, pick)) : ''),
+    // pick é recriado a cada render; a chave serializada identifica o mesmo modelo
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [visible, company, layout, style, segId],
+    [visible, company, key],
   )
   return (
-    <div ref={ref} className="relative h-44 overflow-hidden border-b border-line bg-surface-3">
+    <div ref={ref} className="relative h-48 overflow-hidden border-b border-line bg-surface-3">
       {html ? (
         <iframe
-          title="Prévia do template"
+          title="Prévia do modelo"
           srcDoc={html}
           sandbox=""
           tabIndex={-1}

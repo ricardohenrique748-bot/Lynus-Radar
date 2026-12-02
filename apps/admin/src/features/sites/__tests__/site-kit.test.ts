@@ -10,6 +10,13 @@ import {
   presetFor,
   renderSite,
   safeHref,
+  DNA_OPTIONS,
+  pickDna,
+  dnaDistance,
+  diverseDnas,
+  seededRandom,
+  isDna,
+  type SiteDna,
   STYLES,
   TEMPLATES,
   FONT_CHOICES,
@@ -266,5 +273,43 @@ describe('site-kit — catálogo de templates (layout × estilo)', () => {
     expect(parseTemplateId('rota:terracota')).toEqual({ layout: 'rota', style: 'terracota' })
     expect(parseTemplateId('xx:nada')).toEqual({ layout: 'classico', style: null })
     expect(generateSite(company, { nicheSlug: 'clinicas', style: 'inexistente' }).theme.style).toBeUndefined()
+  })
+})
+
+describe('site-kit — sites únicos por DNA', () => {
+  const rand = seededRandom('teste')
+  it('cada peça de cada dimensão renderiza um site válido e seguro', () => {
+    const base = pickDna(rand, [], 'oficinas')
+    for (const [key, options] of Object.entries(DNA_OPTIONS)) {
+      for (const opt of options) {
+        const dna = { ...base, [key]: opt } as SiteDna
+        const doc = generateSite({ ...company, name: '<b>X</b> & Cia' }, { nicheSlug: 'oficinas', nicheChosen: true, dna })
+        expect(isDna(doc.theme.dna), `${key}=${opt}`).toBe(true)
+        const html = renderSite(doc)
+        expect(html, `${key}=${opt}`).toMatch(/^<!doctype html>/)
+        expect(html, `${key}=${opt}`).not.toContain('undefined')
+        expect(html, `${key}=${opt}`).not.toContain('<b>X</b>')
+        expect(html, `${key}=${opt}`).toContain('data-scene="composto"')
+        expect(html, `${key}=${opt}`).toContain('id="servicos"')
+        expect((html.match(/<script[\s\S]*?<\/script>/g) ?? []).length, `${key}=${opt}`).toBe(2)
+      }
+    }
+  })
+
+  it('nunca repete um site: 200 DNAs seguidos são todos diferentes e bem distantes', () => {
+    const used: SiteDna[] = []
+    for (let i = 0; i < 200; i++) used.push(pickDna(rand, used, 'oficinas'))
+    expect(new Set(used.map((d) => JSON.stringify(d))).size).toBe(200)
+    // o mais parecido entre os últimos ainda difere em várias peças estruturais
+    const last = used[199]!
+    expect(Math.min(...used.slice(0, 199).map((d) => dnaDistance(d, last)))).toBeGreaterThanOrEqual(8)
+  }, 60_000)
+
+  it('a galeria sugere sites diferentes entre si e dos já usados', () => {
+    const used = [pickDna(rand, [], 'restaurantes')]
+    const list = diverseDnas(seededRandom('galeria'), 24, 'restaurantes', used)
+    expect(new Set(list.map((d) => JSON.stringify(d))).size).toBe(24)
+    for (const d of list) expect(dnaDistance(d, used[0]!)).toBeGreaterThan(0)
+    expect(new Set(list.map((d) => d.hero)).size).toBeGreaterThanOrEqual(6)
   })
 })

@@ -55,7 +55,7 @@ export function SitesPage() {
                   <Link to={`/sites/${s.id}`} className="min-w-0">
                     <p className="truncate font-medium text-ink group-hover:text-brand-strong">{s.name}</p>
                     <p className="truncate text-xs text-ink-3">
-                      {s.slug} · {validateDoc(s.current?.snapshot) ? templateLabel(s.current.snapshot.theme.layout, s.current.snapshot.theme.style) : '—'} · v{s.current?.version_number ?? '—'} · {new Date(s.updated_at).toLocaleDateString('pt-BR')}
+                      {s.slug} · {validateDoc(s.current?.snapshot) ? templateLabel(s.current.snapshot.theme.layout, s.current.snapshot.theme.style, s.current.snapshot.theme.dna) : '—'} · v{s.current?.version_number ?? '—'} · {new Date(s.updated_at).toLocaleDateString('pt-BR')}
                     </p>
                   </Link>
                   <div className="flex shrink-0 items-center gap-1.5">

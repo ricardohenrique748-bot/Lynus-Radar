@@ -270,4 +270,54 @@ export const EXTRA_SCENES_JS = `
     }
     let n = 0; setInterval(() => hitPhrase(n++ % 2 ? "p2" : "p1"), 3000);
   }
+
+  /* CENA 13: COMPOSTO (sites únicos por DNA: decoração animada escolhida pelo DNA) */
+  if (scene === "composto" && !reduced) {
+    const fx = stage.querySelector("canvas.fx");
+    const decor = stage.dataset.decor || "nenhuma";
+    if (fx && decor !== "nenhuma") {
+      const g = fitFx(fx, stage), vis = onScreen(stage);
+      const dark = stage.classList.contains("dk") || !!stage.closest(".s-escuro");
+      const dots = Array.from({ length: 40 }, () => ({ x: Math.random(), y: Math.random(), r: 1.5 + Math.random() * 3, v: 0.2 + Math.random() * 0.5, p: Math.random() * 6 }));
+      let t = 0;
+      const draw = () => {
+        if (vis()) {
+          const W = stage.clientWidth, H = stage.clientHeight;
+          t += 0.01;
+          g.clearRect(0, 0, W, H);
+          if (decor === "pontos") {
+            for (const d of dots) {
+              d.y -= d.v / H; d.p += 0.02; if (d.y < -0.02) { d.y = 1.02; d.x = Math.random(); }
+              g.fillStyle = al(0.18 + 0.12 * Math.sin(d.p)); g.beginPath(); g.arc(d.x * W + Math.sin(d.p) * 8, d.y * H, d.r, 0, 6.2832); g.fill();
+            }
+          } else if (decor === "grade") {
+            const step = 48; g.strokeStyle = dark ? "rgba(255,255,255,0.05)" : al(0.07); g.lineWidth = 1;
+            for (let x = step; x < W; x += step) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+            for (let y = step; y < H; y += step) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+            const cx = (Math.sin(t * 0.7) * 0.4 + 0.5) * W, cy = (Math.cos(t * 0.5) * 0.4 + 0.5) * H;
+            const gr = g.createRadialGradient(cx, cy, 0, cx, cy, 220); gr.addColorStop(0, al(0.16)); gr.addColorStop(1, al(0));
+            g.fillStyle = gr; g.fillRect(0, 0, W, H);
+          } else if (decor === "manchas") {
+            for (let i = 0; i < 3; i++) {
+              const x = W * (0.2 + 0.6 * (0.5 + 0.5 * Math.sin(t * (0.3 + i * 0.1) + i * 2))), y = H * (0.2 + 0.6 * (0.5 + 0.5 * Math.cos(t * (0.25 + i * 0.12) + i)));
+              const r = Math.max(W, H) * (0.22 + i * 0.05), gr = g.createRadialGradient(x, y, 0, x, y, r);
+              gr.addColorStop(0, al(dark ? 0.22 : 0.13)); gr.addColorStop(1, al(0)); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+            }
+          } else if (decor === "linhas") {
+            g.strokeStyle = al(0.08); g.lineWidth = 2; const off = (t * 30) % 36;
+            for (let x = -H + off; x < W + H; x += 36) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + H * 0.6, H); g.stroke(); }
+          } else if (decor === "ondas") {
+            for (let k = 0; k < 4; k++) {
+              g.strokeStyle = al(0.1 + k * 0.035); g.lineWidth = 1.6; g.beginPath();
+              for (let x = 0; x <= W; x += 18) { const y = H * (0.55 + k * 0.1) + Math.sin(x * 0.01 + t * (1 + k * 0.2) + k) * (18 + k * 6); x ? g.lineTo(x, y) : g.moveTo(x, y); }
+              g.stroke();
+            }
+          }
+        }
+        requestAnimationFrame(draw);
+      };
+      requestAnimationFrame(draw);
+    }
+    let n = 0; setInterval(() => hitPhrase(n++ % 2 ? "p2" : "p1"), 3200);
+  }
 `

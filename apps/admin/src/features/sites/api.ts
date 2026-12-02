@@ -1,4 +1,4 @@
-import { generateSite, leastUsedLayout, normalizeLayoutId, presetFor, presetSlugFor, validateDoc, type CompanyInput, type SiteDoc } from '@lynus/site-kit'
+import { generateSite, isDna, leastUsedLayout, normalizeLayoutId, pickDna, presetFor, presetSlugFor, validateDoc, type CompanyInput, type SiteDna, type SiteDoc } from '@lynus/site-kit'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { slugify } from '@/lib/format'
 import { getSupabase } from '@/lib/supabase'
@@ -60,10 +60,10 @@ async function generateOptsFor(company: CompanyForSite, choice: SegmentChoice) {
 
 export async function buildDoc(
   company: CompanyForSite,
-  opts: { seed?: string; layout?: string; style?: string | null; segment?: SegmentChoice } = {},
+  opts: { seed?: string; layout?: string; style?: string | null; dna?: SiteDna | null; segment?: SegmentChoice } = {},
 ): Promise<SiteDoc> {
   const { presetSlug: _p, ...g } = await generateOptsFor(company, opts.segment ?? null)
-  return generateSite(toInput(company), { ...g, seed: opts.seed, layout: opts.layout, style: opts.style })
+  return generateSite(toInput(company), { ...g, seed: opts.seed, layout: opts.layout, style: opts.style, dna: opts.dna })
 }
 
 /** Semente fixa da galeria: a miniatura e o site aplicado saem idênticos. */
@@ -72,9 +72,9 @@ export const TEMPLATE_SEED = 'galeria'
 /** Site de um template para um segmento já definido (síncrono: usado nas miniaturas e ao aplicar). */
 export function templateDoc(
   company: CompanyForSite,
-  t: { layout: string; style: string | null; segment: Exclude<SegmentChoice, null> },
+  t: { layout: string; style: string | null; dna?: SiteDna | null; segment: Exclude<SegmentChoice, null> },
 ): SiteDoc {
-  const base = { layout: t.layout, style: t.style, seed: TEMPLATE_SEED }
+  const base = { layout: t.layout, style: t.style, dna: t.dna, seed: TEMPLATE_SEED }
   return 'custom' in t.segment
     ? generateSite(toInput(company), { ...base, nicheSlug: null, segment: t.segment.custom })
     : generateSite(toInput(company), { ...base, nicheSlug: t.segment.preset, nicheChosen: true })
@@ -91,6 +91,17 @@ export function useSuggestedPreset(orgId: string, companyId: string | null) {
       return data ? presetSlugFor(await nicheSlugFor(data as unknown as CompanyForSite)) : 'generico'
     },
   })
+}
+
+/** DNAs dos sites compostos já criados na organização (para nunca repetir um site). */
+export async function orgDnas(orgId: string): Promise<SiteDna[]> {
+  const { data, error } = await getSupabase().from('generated_sites').select('theme').eq('organization_id', orgId)
+  if (error) throw error
+  return (data ?? []).map((row) => (row.theme as { dna?: unknown } | null)?.dna).filter(isDna)
+}
+
+export function useOrgDnas(orgId: string) {
+  return useQuery({ queryKey: ['org', orgId, 'dnas'], queryFn: () => orgDnas(orgId) })
 }
 
 /** Quantos sites da organização usam cada layout (sites antigos são normalizados). */
@@ -124,12 +135,14 @@ export function useGenerateSites(orgId: string) {
       const { data, error } = await sb.from('companies').select(COMPANY_FIELDS).eq('organization_id', orgId).in('id', companyIds)
       if (error) throw error
       const results: Array<{ companyId: string; name: string; siteId?: string; error?: string }> = []
-      // cada site novo usa o layout menos usado até agora: nada sai igual ao anterior
-      const counts = await layoutCounts(orgId)
+      // cada site novo recebe o DNA mais diferente possível de todos os sites já criados
+      const used = await orgDnas(orgId)
       for (const company of (data ?? []) as unknown as CompanyForSite[]) {
         try {
           const { presetSlug, ...g } = await generateOptsFor(company, segment)
-          const doc = generateSite(toInput(company), { ...g, layout: takeLayout(counts, [], presetSlug) })
+          const dna = pickDna(Math.random, used, presetSlug)
+          used.push(dna)
+          const doc = generateSite(toInput(company), { ...g, dna })
           const { data: siteId, error: rpcErr } = await sb.rpc('create_generated_site', {
             p_company: company.id,
             p_slug: slugify(company.name, 50),

@@ -1,6 +1,8 @@
 import { layoutById, LAYOUTS } from './layouts'
 import { detectMotif } from './motifs'
 import { customPreset, presetFor } from './presets'
+import { DNA_FONTS } from './compose'
+import type { SiteDna } from './dna'
 import { styleById, stylePalette } from './styles'
 import type { CompanyInput, Section, SiteDoc } from './types'
 
@@ -52,6 +54,8 @@ export interface GenerateOptions {
   nicheChosen?: boolean
   /** Estilo visual do catálogo (paleta + fonte de título); sem ele, usa as paletas do nicho. */
   style?: string | null
+  /** DNA de site composto (único): define estrutura, cores e fontes peça por peça. */
+  dna?: SiteDna | null
 }
 
 export function generateSite(company: CompanyInput, opts: GenerateOptions): SiteDoc {
@@ -60,7 +64,8 @@ export function generateSite(company: CompanyInput, opts: GenerateOptions): Site
   const r = rng(`${company.name}|${opts.seed ?? ''}`)
   const f = (t: string) => fill(t, company)
   const paletteChoice = pick(r, preset.palettes)
-  const style = styleById(opts.style)
+  const dna = opts.dna ?? null
+  const style = styleById(dna ? dna.style : opts.style)
 
   const preferredPool = LAYOUTS.filter((l) => preset.layouts.includes(l.id))
   const pool = (preferredPool.length ? preferredPool : LAYOUTS).filter((l) => !opts.avoidLayouts?.includes(l.id))
@@ -164,10 +169,11 @@ export function generateSite(company: CompanyInput, opts: GenerateOptions): Site
       preset: preset.slug,
       paletteName: style ? style.label : paletteChoice.name,
       palette: style ? stylePalette(style) : { ...paletteChoice.palette },
-      fonts: style?.heading ? { ...baseFonts, heading: style.heading } : baseFonts,
+      fonts: dna ? { ...DNA_FONTS[dna.font] } : style?.heading ? { ...baseFonts, heading: style.heading } : baseFonts,
       ...(style ? { style: style.id } : {}),
+      ...(dna ? { dna: { ...dna } } : {}),
       radius: preset.radius,
-      layout: layout.id,
+      layout: dna ? 'composto' : layout.id,
       // segmento escolhido manda: o tipo do Google só vale quando o modelo veio da detecção automática
       motif: segment
         ? detectMotif(`${segment} ${company.name}`, null, preset.slug)

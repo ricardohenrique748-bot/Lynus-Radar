@@ -1,4 +1,4 @@
-import { normalizeLayoutId, renderSite, STYLES, styleById, TEMPLATES, templateLabel } from '@lynus/site-kit'
+import { dnaLabel, isDna, normalizeLayoutId, pickDna, renderSite, styleById, templateLabel } from '@lynus/site-kit'
 import { clsx } from 'clsx'
 import { ArrowLeft, Check, Download, ExternalLink, LayoutGrid, Link2, MessageCircle, Monitor, Shuffle, Smartphone, Tag, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -10,20 +10,20 @@ import { toUserMessage } from '@/lib/errors'
 import { useCurrentOrg, useOrg } from '@/providers/OrgProvider'
 import {
   buildDoc,
-  layoutCounts,
+  orgDnas,
   segmentLabel,
   segmentOfDoc,
   templateDoc,
   SITE_STATUS,
-  takeLayout,
   useDeleteSite,
+  useOrgDnas,
   useSaveVersion,
   useSite,
   useSiteStatus,
   type SegmentChoice,
 } from './api'
 import { SegmentModal } from './SegmentModal'
-import { TemplateGallery } from './TemplateGallery'
+import { TemplateGallery, type TemplatePick } from './TemplateGallery'
 
 /** Página do site: prévia em tela cheia + ações e escolha de layout. */
 export function SiteEditorPage() {
@@ -33,6 +33,7 @@ export function SiteEditorPage() {
   const navigate = useNavigate()
   const { data, isLoading, error } = useSite(organization.id, id)
   const save = useSaveVersion(organization.id, id)
+  const usedDnas = useOrgDnas(organization.id)
   const status = useSiteStatus(organization.id, id)
   const del = useDeleteSite(organization.id)
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop')
@@ -61,7 +62,8 @@ export function SiteEditorPage() {
   const editable = can('write') && site.status !== 'archived'
   const currentLayoutId = normalizeLayoutId(data.doc.theme.layout)
   const currentStyle = styleById(data.doc.theme.style)?.id ?? null
-  const currentTemplate = templateLabel(currentLayoutId, currentStyle)
+  const currentDna = isDna(data.doc.theme.dna) ? data.doc.theme.dna : null
+  const currentTemplate = templateLabel(currentLayoutId, currentStyle, currentDna)
   const previewLink = publicPreviewUrl(site.slug)
   const segment = segmentOfDoc(data.doc)
   const currentSegmentLabel = segmentLabel(segment, data.doc.theme.preset)
@@ -76,19 +78,19 @@ export function SiteEditorPage() {
     }
   }
 
-  async function applyTemplate(t: { layout: string; style: string | null; segment: Exclude<SegmentChoice, null> }) {
+  async function applyTemplate(t: TemplatePick) {
     if (!company) return
     setMsg(null)
-    setApplying(`${t.layout}:${t.style ?? ''}`)
-    const label = `${templateLabel(t.layout, t.style)} (${segmentLabel(t.segment)})`
+    setApplying(t.dna ? `dna:${dnaLabel(t.dna)}` : `${t.layout}:${t.style ?? ''}`)
+    const label = `${templateLabel(t.layout, t.style, t.dna)} (${segmentLabel(t.segment)})`
     try {
       await save.mutateAsync({
         // mesma semente da miniatura: o site aplicado é igual ao que foi visto na galeria
-        doc: t.style ? templateDoc(company, { layout: t.layout, style: t.style, segment: t.segment }) : await buildDoc(company, { seed: String(Date.now()), layout: t.layout, segment: t.segment }),
-        note: `Template aplicado: ${label}`,
+        doc: t.style || t.dna ? templateDoc(company, t) : await buildDoc(company, { seed: String(Date.now()), layout: t.layout, segment: t.segment }),
+        note: `Modelo aplicado: ${label}`,
       })
       setGalleryOpen(false)
-      setMsg({ tone: 'success', text: `Template aplicado: ${label}.` })
+      setMsg({ tone: 'success', text: `Modelo aplicado: ${label}.` })
     } catch (e) {
       setGalleryOpen(false)
       setMsg({ tone: 'danger', text: toUserMessage(e) })
@@ -102,15 +104,15 @@ export function SiteEditorPage() {
     setMsg(null)
     try {
       const presetSlug = segment && 'preset' in segment ? segment.preset : data!.doc!.theme.preset
-      const layout = takeLayout(await layoutCounts(organization.id), [currentLayoutId], presetSlug)
-      const styles = STYLES.filter((st) => st.id !== currentStyle)
-      const style = styles[Math.floor(Math.random() * styles.length)]!.id
-      const label = templateLabel(layout, style)
+      // site único novo: o mais diferente possível deste e de todos os outros sites da organização
+      const used = await orgDnas(organization.id)
+      const dna = pickDna(Math.random, currentDna ? [...used, currentDna] : used, presetSlug)
+      const label = dnaLabel(dna)
       await save.mutateAsync({
-        doc: await buildDoc(company, { seed: String(Date.now()), layout, style, segment }),
+        doc: await buildDoc(company, { seed: String(Date.now()), dna, segment }),
         note: `Nova variação: ${label}`,
       })
-      setMsg({ tone: 'success', text: `Novo template aplicado: ${label}.` })
+      setMsg({ tone: 'success', text: `Novo site único aplicado: ${label}.` })
     } catch (e) {
       setMsg({ tone: 'danger', text: toUserMessage(e) })
     }
@@ -122,7 +124,7 @@ export function SiteEditorPage() {
     try {
       const label = segmentLabel(next)
       await save.mutateAsync({
-        doc: await buildDoc(company, { seed: String(Date.now()), layout: currentLayoutId, style: currentStyle, segment: next }),
+        doc: await buildDoc(company, { seed: String(Date.now()), layout: currentLayoutId, style: currentStyle, dna: currentDna, segment: next }),
         note: `Segmento alterado para ${label}`,
       })
       setSegmentOpen(false)
@@ -162,8 +164,8 @@ export function SiteEditorPage() {
           </div>
           {editable && company && (
             <Button size="sm" variant="secondary" icon={<LayoutGrid className="size-4 text-brand-strong" />} disabled={save.isPending}
-              onClick={() => setGalleryOpen(true)} title={`Escolher entre ${TEMPLATES.length} templates`}>
-              Templates ({TEMPLATES.length})
+              onClick={() => setGalleryOpen(true)} title="Escolher um modelo: sites únicos ou layouts animados">
+              Modelos
             </Button>
           )}
           {editable && company && (
@@ -192,7 +194,7 @@ export function SiteEditorPage() {
           <Button size="sm" variant="ghost" icon={<Download className="size-4" />} onClick={download}>Baixar HTML</Button>
           {editable && (
             <Button size="sm" variant="ghost" icon={<Shuffle className="size-4" />} loading={save.isPending} disabled={!company}
-              onClick={() => void newVariation()} title="Sorteia outro template (layout + estilo) para este site">
+              onClick={() => void newVariation()} title="Gera um site único novo, diferente de todos os seus outros sites">
               Outra variação
             </Button>
           )}
@@ -241,6 +243,8 @@ export function SiteEditorPage() {
         <TemplateGallery
           company={company}
           siteSegment={segment ?? { preset: data.doc.theme.preset }}
+          usedDnas={usedDnas.data ?? []}
+          currentDna={currentDna}
           currentLayout={currentLayoutId}
           currentStyle={currentStyle}
           applying={applying}

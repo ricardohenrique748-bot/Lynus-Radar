@@ -1,3 +1,4 @@
+import { dnaLabel, isDna } from './dna'
 import { LAYOUTS, layoutById, normalizeLayoutId } from './layouts'
 import type { Palette } from './types'
 
@@ -74,7 +75,8 @@ export function parseTemplateId(id: string): { layout: string; style: string | n
 }
 
 /** Nome do template de um site (layout + estilo, quando houver). */
-export function templateLabel(layout: string | null | undefined, style: string | null | undefined): string {
+export function templateLabel(layout: string | null | undefined, style: string | null | undefined, dna?: unknown): string {
+  if (isDna(dna)) return dnaLabel(dna)
   const s = styleById(style)
   return s ? `${layoutById(layout).label} · ${s.label}` : layoutById(layout).label
 }

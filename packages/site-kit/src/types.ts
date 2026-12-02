@@ -1,3 +1,5 @@
+import type { SiteDna } from './dna'
+
 /** Documento de um site gerado: tema + seções. É o que fica salvo em site_versions.snapshot. */
 
 export interface Palette {
@@ -22,6 +24,8 @@ export interface Theme {
   presetLocked?: boolean
   /** Estilo do catálogo de templates (paleta + fonte de título), ex.: "oceano". */
   style?: string
+  /** DNA do site composto (peças escolhidas uma a uma): presente = site único montado pelo compositor. */
+  dna?: SiteDna
   /** Reservado por compatibilidade com versões antigas. */
   motif?: string
   /** Layout visual (classico, editorial, suico, atelier, noturno, executivo). */
