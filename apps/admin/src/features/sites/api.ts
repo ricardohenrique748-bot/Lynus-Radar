@@ -237,7 +237,9 @@ export async function aiSiteTurn(input: {
     },
   })
   if (error) {
+    const status = error instanceof FunctionsHttpError ? (error.context as Response).status : 0
     const payload = error instanceof FunctionsHttpError ? await (error.context as Response).json().catch(() => null) : null
+    if (status === 404 && !payload?.message) throw new Error('A função de IA ("site-ai") ainda não foi publicada no Supabase. Publique as Edge Functions e tente de novo.')
     throw new Error(payload?.message ?? (/failed to send|fetch/i.test(error.message) ? 'Não foi possível falar com a IA. Verifique a conexão.' : error.message))
   }
   const { text, reference_used } = data as { text: string; reference_used?: boolean }

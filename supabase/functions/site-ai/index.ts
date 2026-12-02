@@ -13,7 +13,27 @@
 // Segredo: GEMINI_API_KEY. Modelos: GEMINI_SITE_MODELS (padrão abaixo), em ordem de preferência.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { isPublicHost, safeUrl } from '../_shared/radar.ts'
+
+// Arquivo autocontido (dá para publicar colando no editor do painel do Supabase).
+// Mesmas regras de _shared/radar.ts: só baixa páginas de hosts públicos (evita acesso à rede interna).
+function safeUrl(raw: string | null | undefined): URL | null {
+  if (!raw) return null
+  const trimmed = raw.trim()
+  try {
+    const url = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`)
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url : null
+  } catch {
+    return null
+  }
+}
+function isPublicHost(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal')) return false
+  if (/^(127\.|10\.|0\.|169\.254\.|192\.168\.)/.test(h)) return false
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(h)) return false
+  if (h.includes(':') || !h.includes('.')) return false
+  return true
+}
 
 const MODELS = (Deno.env.get('GEMINI_SITE_MODELS') ?? 'gemini-flash-latest,gemini-flash-lite-latest,gemini-3.5-flash-lite').split(',').map((m) => m.trim()).filter(Boolean)
 const DB_SCHEMA = Deno.env.get('LYNUS_DB_SCHEMA') ?? Deno.env.get('SUPABASE_DB_SCHEMA') ?? 'public'
