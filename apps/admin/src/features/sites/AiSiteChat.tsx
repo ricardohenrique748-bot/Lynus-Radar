@@ -35,7 +35,10 @@ export function AiSiteChat({ companyId, companyName, initialHtml, acceptLabel, a
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop')
   const endRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => endRef.current?.scrollIntoView({ behavior: 'smooth' }), [messages, busy])
+  // chaves: scrollIntoView devolve uma Promise no Chrome recente e o React a trataria como função de limpeza
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages, busy])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !busy && !accepting && onClose()
     window.addEventListener('keydown', onKey)
